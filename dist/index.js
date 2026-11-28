@@ -20,6 +20,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // src/index.ts
 var index_exports = {};
 __export(index_exports, {
+  AutomatedTestScriptEngine: () => AutomatedTestScriptEngine,
   Collection: () => Collection,
   EventEmitter: () => EventEmitter,
   GCounter: () => GCounter,
@@ -32,6 +33,7 @@ __export(index_exports, {
   Query: () => Query,
   SyncForge: () => SyncForge,
   SyncManager: () => SyncManager,
+  TestStepType: () => TestStepType,
   VectorClock: () => VectorClock,
   assertOperation: () => assertOperation
 });
@@ -1557,8 +1559,269 @@ var ORSet = class _ORSet {
     }
   }
 };
+
+// src/test-automation.ts
+var TestStepType = /* @__PURE__ */ ((TestStepType2) => {
+  TestStepType2["SET"] = "SET";
+  TestStepType2["DELETE"] = "DELETE";
+  TestStepType2["INCREMENT"] = "INCREMENT";
+  TestStepType2["ASSERT_EQUALS"] = "ASSERT_EQUALS";
+  TestStepType2["ASSERT_EXISTS"] = "ASSERT_EXISTS";
+  TestStepType2["ASSERT_NOT_EXISTS"] = "ASSERT_NOT_EXISTS";
+  TestStepType2["ASSERT_COUNT"] = "ASSERT_COUNT";
+  TestStepType2["WAIT"] = "WAIT";
+  return TestStepType2;
+})(TestStepType || {});
+function deepEqual(a, b) {
+  if (a === b) return true;
+  if (a == null || b == null) return a === b;
+  if (typeof a !== "object" || typeof b !== "object") return false;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const k of keysA) {
+    if (!Object.prototype.hasOwnProperty.call(b, k) || !deepEqual(a[k], b[k])) return false;
+  }
+  return true;
+}
+var AutomatedTestScriptEngine = class {
+  /**
+   * Execute an individual declarative test step against a SyncForge instance.
+   */
+  async executeStep(db, step) {
+    if (!step || typeof step !== "object") {
+      throw new TypeError("AutomatedTestScriptEngine: step must be an object");
+    }
+    if (!step.id || typeof step.id !== "string" || !step.id.trim()) {
+      throw new TypeError("AutomatedTestScriptEngine: step.id must be a non-empty string");
+    }
+    if (!step.collection || typeof step.collection !== "string" || !step.collection.trim()) {
+      throw new TypeError("AutomatedTestScriptEngine: step.collection must be a non-empty string");
+    }
+    if (step.timeoutMs !== void 0 && (typeof step.timeoutMs !== "number" || step.timeoutMs < 0)) {
+      throw new RangeError("AutomatedTestScriptEngine: step.timeoutMs must be a non-negative number");
+    }
+    if (!Object.values(TestStepType).includes(step.type)) {
+      throw new TypeError(`AutomatedTestScriptEngine: Unsupported step type '${step.type}'`);
+    }
+    const start = Date.now();
+    const col = db.collection(step.collection);
+    try {
+      switch (step.type) {
+        case "SET" /* SET */: {
+          if (!step.docId || typeof step.docId !== "string") {
+            throw new TypeError(`SET step '${step.id}' requires non-empty string docId`);
+          }
+          if (step.payload === void 0 || typeof step.payload !== "object" || step.payload === null) {
+            throw new TypeError(`SET step '${step.id}' requires object payload`);
+          }
+          await col.set(step.docId, step.payload);
+          return {
+            stepId: step.id,
+            type: step.type,
+            passed: true,
+            durationMs: Date.now() - start,
+            description: step.description
+          };
+        }
+        case "DELETE" /* DELETE */: {
+          if (!step.docId || typeof step.docId !== "string") {
+            throw new TypeError(`DELETE step '${step.id}' requires non-empty string docId`);
+          }
+          await col.delete(step.docId);
+          return {
+            stepId: step.id,
+            type: step.type,
+            passed: true,
+            durationMs: Date.now() - start,
+            description: step.description
+          };
+        }
+        case "INCREMENT" /* INCREMENT */: {
+          if (!step.docId || typeof step.docId !== "string") {
+            throw new TypeError(`INCREMENT step '${step.id}' requires docId`);
+          }
+          if (!step.field || typeof step.field !== "string") {
+            throw new TypeError(`INCREMENT step '${step.id}' requires field`);
+          }
+          const amt = typeof step.payload === "number" ? step.payload : 1;
+          await col.increment(step.docId, step.field, amt);
+          return {
+            stepId: step.id,
+            type: step.type,
+            passed: true,
+            durationMs: Date.now() - start,
+            description: step.description
+          };
+        }
+        case "ASSERT_EQUALS" /* ASSERT_EQUALS */: {
+          if (!step.docId || typeof step.docId !== "string") {
+            throw new TypeError(`ASSERT_EQUALS step '${step.id}' requires docId`);
+          }
+          const doc = await col.get(step.docId);
+          const actual = step.field ? doc ? doc[step.field] : void 0 : doc;
+          const passed = deepEqual(actual, step.expected);
+          return {
+            stepId: step.id,
+            type: step.type,
+            passed,
+            durationMs: Date.now() - start,
+            actual,
+            expected: step.expected,
+            error: passed ? void 0 : `Assertion failed: expected ${JSON.stringify(step.expected)}, got ${JSON.stringify(actual)}`,
+            description: step.description
+          };
+        }
+        case "ASSERT_EXISTS" /* ASSERT_EXISTS */: {
+          if (!step.docId || typeof step.docId !== "string") {
+            throw new TypeError(`ASSERT_EXISTS step '${step.id}' requires docId`);
+          }
+          const doc = await col.get(step.docId);
+          const passed = doc !== null && doc !== void 0;
+          return {
+            stepId: step.id,
+            type: step.type,
+            passed,
+            durationMs: Date.now() - start,
+            actual: passed,
+            expected: true,
+            error: passed ? void 0 : `Assertion failed: document '${step.docId}' does not exist`,
+            description: step.description
+          };
+        }
+        case "ASSERT_NOT_EXISTS" /* ASSERT_NOT_EXISTS */: {
+          if (!step.docId || typeof step.docId !== "string") {
+            throw new TypeError(`ASSERT_NOT_EXISTS step '${step.id}' requires docId`);
+          }
+          const doc = await col.get(step.docId);
+          const passed = doc === null || doc === void 0;
+          return {
+            stepId: step.id,
+            type: step.type,
+            passed,
+            durationMs: Date.now() - start,
+            actual: !passed,
+            expected: false,
+            error: passed ? void 0 : `Assertion failed: document '${step.docId}' unexpectedly exists`,
+            description: step.description
+          };
+        }
+        case "ASSERT_COUNT" /* ASSERT_COUNT */: {
+          const docs = await col.getAll();
+          const actual = docs.length;
+          const expected = typeof step.expected === "number" ? step.expected : 0;
+          const passed = actual === expected;
+          return {
+            stepId: step.id,
+            type: step.type,
+            passed,
+            durationMs: Date.now() - start,
+            actual,
+            expected,
+            error: passed ? void 0 : `Assertion failed: collection count expected ${expected}, got ${actual}`,
+            description: step.description
+          };
+        }
+        case "WAIT" /* WAIT */: {
+          const duration = typeof step.payload === "number" ? step.payload : step.timeoutMs || 10;
+          await new Promise((resolve) => setTimeout(resolve, duration));
+          return {
+            stepId: step.id,
+            type: step.type,
+            passed: true,
+            durationMs: Date.now() - start,
+            description: step.description
+          };
+        }
+        default:
+          throw new TypeError(`Unhandled step type '${step.type}'`);
+      }
+    } catch (err) {
+      return {
+        stepId: step.id,
+        type: step.type,
+        passed: false,
+        durationMs: Date.now() - start,
+        error: err?.message || String(err),
+        description: step.description
+      };
+    }
+  }
+  /**
+   * Run a full test suite sequentially and produce a structured execution report.
+   */
+  async runSuite(db, suite) {
+    if (!suite || typeof suite !== "object") {
+      throw new TypeError("AutomatedTestScriptEngine: suite must be an object");
+    }
+    if (!suite.suiteId || typeof suite.suiteId !== "string" || !suite.suiteId.trim()) {
+      throw new TypeError("AutomatedTestScriptEngine: suite.suiteId must be a non-empty string");
+    }
+    if (!suite.name || typeof suite.name !== "string" || !suite.name.trim()) {
+      throw new TypeError("AutomatedTestScriptEngine: suite.name must be a non-empty string");
+    }
+    if (!Array.isArray(suite.steps)) {
+      throw new TypeError("AutomatedTestScriptEngine: suite.steps must be an array");
+    }
+    const start = Date.now();
+    const stepResults = [];
+    for (const step of suite.steps) {
+      const result = await this.executeStep(db, step);
+      stepResults.push(result);
+    }
+    const totalSteps = stepResults.length;
+    const passedSteps = stepResults.filter((r) => r.passed).length;
+    const failedSteps = totalSteps - passedSteps;
+    const passRatePercent = totalSteps > 0 ? Math.round(passedSteps / totalSteps * 1e3) / 10 : 100;
+    const status = failedSteps === 0 ? "PASSED" : "FAILED";
+    return {
+      suiteId: suite.suiteId,
+      name: suite.name,
+      totalSteps,
+      passedSteps,
+      failedSteps,
+      passRatePercent,
+      durationMs: Date.now() - start,
+      status,
+      stepResults
+    };
+  }
+  /**
+   * Verify CRDT convergence between two distinct SyncForge instances for a given collection.
+   */
+  async verifyConvergence(dbA, dbB, collectionName) {
+    if (!collectionName || typeof collectionName !== "string" || !collectionName.trim()) {
+      throw new TypeError("AutomatedTestScriptEngine: collectionName must be a non-empty string");
+    }
+    const docsA = await dbA.collection(collectionName).getAll();
+    const docsB = await dbB.collection(collectionName).getAll();
+    const mapA = new Map(docsA.map((d) => [d.id || d._id, d]));
+    const mapB = new Map(docsB.map((d) => [d.id || d._id, d]));
+    const diffs = [];
+    for (const [id, valA] of mapA.entries()) {
+      if (!mapB.has(id)) {
+        diffs.push(`Document '${id}' exists in Node A but missing in Node B`);
+      } else {
+        const valB = mapB.get(id);
+        if (!deepEqual(valA, valB)) {
+          diffs.push(`Document '${id}' state mismatch between Node A and Node B: ${JSON.stringify(valA)} vs ${JSON.stringify(valB)}`);
+        }
+      }
+    }
+    for (const id of mapB.keys()) {
+      if (!mapA.has(id)) {
+        diffs.push(`Document '${id}' exists in Node B but missing in Node A`);
+      }
+    }
+    return {
+      converged: diffs.length === 0,
+      diffs
+    };
+  }
+};
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  AutomatedTestScriptEngine,
   Collection,
   EventEmitter,
   GCounter,
@@ -1571,6 +1834,7 @@ var ORSet = class _ORSet {
   Query,
   SyncForge,
   SyncManager,
+  TestStepType,
   VectorClock,
   assertOperation
 });

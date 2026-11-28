@@ -355,4 +355,70 @@ declare class MemoryAdapter implements StorageAdapter {
     getOperations(): Promise<Operation[]>;
 }
 
-export { Collection, type Document, EventEmitter, GCounter, IndexedDBAdapter, LWWMap, LWWRegister, MemoryAdapter, ORSet, type Operation, type OperationType, PNCounter, Query, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncManager, VectorClock, assertOperation };
+declare enum TestStepType {
+    SET = "SET",
+    DELETE = "DELETE",
+    INCREMENT = "INCREMENT",
+    ASSERT_EQUALS = "ASSERT_EQUALS",
+    ASSERT_EXISTS = "ASSERT_EXISTS",
+    ASSERT_NOT_EXISTS = "ASSERT_NOT_EXISTS",
+    ASSERT_COUNT = "ASSERT_COUNT",
+    WAIT = "WAIT"
+}
+interface TestStep {
+    id: string;
+    type: TestStepType;
+    collection: string;
+    docId?: string;
+    field?: string;
+    payload?: any;
+    expected?: any;
+    timeoutMs?: number;
+    description?: string;
+}
+interface TestStepResult {
+    stepId: string;
+    type: TestStepType;
+    passed: boolean;
+    durationMs: number;
+    error?: string;
+    actual?: any;
+    expected?: any;
+    description?: string;
+}
+interface TestSuite {
+    suiteId: string;
+    name: string;
+    steps: TestStep[];
+    description?: string;
+}
+interface TestSuiteReport {
+    suiteId: string;
+    name: string;
+    totalSteps: number;
+    passedSteps: number;
+    failedSteps: number;
+    passRatePercent: number;
+    durationMs: number;
+    status: 'PASSED' | 'FAILED';
+    stepResults: TestStepResult[];
+}
+declare class AutomatedTestScriptEngine {
+    /**
+     * Execute an individual declarative test step against a SyncForge instance.
+     */
+    executeStep(db: SyncForge, step: TestStep): Promise<TestStepResult>;
+    /**
+     * Run a full test suite sequentially and produce a structured execution report.
+     */
+    runSuite(db: SyncForge, suite: TestSuite): Promise<TestSuiteReport>;
+    /**
+     * Verify CRDT convergence between two distinct SyncForge instances for a given collection.
+     */
+    verifyConvergence(dbA: SyncForge, dbB: SyncForge, collectionName: string): Promise<{
+        converged: boolean;
+        diffs: string[];
+    }>;
+}
+
+export { AutomatedTestScriptEngine, Collection, type Document, EventEmitter, GCounter, IndexedDBAdapter, LWWMap, LWWRegister, MemoryAdapter, ORSet, type Operation, type OperationType, PNCounter, Query, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, VectorClock, assertOperation };
