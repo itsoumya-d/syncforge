@@ -15,3 +15,4 @@ export * from './storage/memory-adapter';
 export * from './sync/operation';
 export * from './sync/vector-clock';
 export * from './sync/sync-manager';
+export * from './test-automation';

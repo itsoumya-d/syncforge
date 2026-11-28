@@ -354,6 +354,62 @@ A: Not directly. Store them in IPFS or S3 and sync the URL via SyncForge.
 
 ---
 
+## Automated Test Script & Assertion Execution Engine
+
+### What it does
+
+`AutomatedTestScriptEngine` provides declarative test script automation and multi-instance assertion capabilities for SyncForge:
+
+1. **Declarative Step Definitions**: Supports automated sequential steps (`SET`, `DELETE`, `INCREMENT`, `ASSERT_EQUALS`, `ASSERT_EXISTS`, `ASSERT_NOT_EXISTS`, `ASSERT_COUNT`, `WAIT`).
+2. **State & Mutation Assertions**: Validates document fields, nested payloads, collection sizes, and existence with deep equality comparisons.
+3. **Multi-Node CRDT Convergence Verification**: `verifyConvergence(dbA, dbB, collection)` evaluates document parity and structural divergence across independent database nodes.
+4. **Execution Telemetry**: Generates structured `TestSuiteReport` metrics containing step latencies, pass rates, and detailed assertion failure diagnostics.
+
+### Runnable Example
+
+```typescript
+import { SyncForge, AutomatedTestScriptEngine, TestStepType } from 'syncforge';
+
+const db = new SyncForge({ dbName: 'qa-database' });
+const engine = new AutomatedTestScriptEngine();
+
+const report = await engine.runSuite(db, {
+  suiteId: 'suite-account-verification',
+  name: 'Account Lifecycle Automated Script',
+  steps: [
+    {
+      id: 'step-create',
+      type: TestStepType.SET,
+      collection: 'accounts',
+      docId: 'acc-900',
+      payload: { owner: 'Alice', balance: 500, active: true }
+    },
+    {
+      id: 'step-verify-balance',
+      type: TestStepType.ASSERT_EQUALS,
+      collection: 'accounts',
+      docId: 'acc-900',
+      field: 'balance',
+      expected: 500
+    },
+    {
+      id: 'step-verify-count',
+      type: TestStepType.ASSERT_COUNT,
+      collection: 'accounts',
+      expected: 1
+    }
+  ]
+});
+
+console.log(`Status: ${report.status}, Pass Rate: ${report.passRatePercent}% in ${report.durationMs}ms`);
+```
+
+### Limits
+
+- Step execution executes against the local database instance and attached storage adapter; end-to-end peer network testing over WebRTC requires active signaling or mock transport peers.
+
+---
+
 ## 📄 License
 
 **Dual-licensed — choose either:**
