@@ -421,4 +421,45 @@ declare class AutomatedTestScriptEngine {
     }>;
 }
 
-export { AutomatedTestScriptEngine, Collection, type Document, EventEmitter, GCounter, IndexedDBAdapter, LWWMap, LWWRegister, MemoryAdapter, ORSet, type Operation, type OperationType, PNCounter, Query, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, VectorClock, assertOperation };
+type DispatchSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+type DispatchActionType = 'RIDER_NOTIFICATION' | 'SCHEDULE_ADJUSTMENT' | 'ROUTE_DIVERSION' | 'SERVICE_SUSPENSION';
+type AuthorityRole = 'OPERATOR' | 'SUPERVISOR' | 'SYSTEM_ADMIN';
+type DispatchValidationStatus = 'APPROVED' | 'ESCALATED_TO_SUPERVISOR' | 'REJECTED';
+interface GeoCoordinate {
+    lat: number;
+    lon: number;
+}
+interface TransitDispatchEvent {
+    eventId: string;
+    agencyId: string;
+    routeId: string;
+    severity: DispatchSeverity;
+    actionType: DispatchActionType;
+    confidenceScore: number;
+    coordinates?: GeoCoordinate;
+    timestampIso: string;
+    expiresAtIso: string;
+    authorityRole: AuthorityRole;
+    message: string;
+}
+interface DispatchValidationResult {
+    eventId: string;
+    status: DispatchValidationStatus;
+    autoDispatched: boolean;
+    errors: string[];
+    auditFingerprint: string;
+    evaluatedAt: string;
+}
+interface GuardrailOptions {
+    minAutoDispatchConfidence?: number;
+    maxEventAgeMs?: number;
+}
+declare class TransitDispatchGuardrail {
+    private readonly minConfidence;
+    private readonly maxEventAgeMs;
+    constructor(options?: GuardrailOptions);
+    validateEvent(event: TransitDispatchEvent, nowIso?: string): DispatchValidationResult;
+    validateBatch(events: TransitDispatchEvent[], nowIso?: string): DispatchValidationResult[];
+}
+
+export { type AuthorityRole, AutomatedTestScriptEngine, Collection, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, EventEmitter, GCounter, type GeoCoordinate, type GuardrailOptions, IndexedDBAdapter, LWWMap, LWWRegister, MemoryAdapter, ORSet, type Operation, type OperationType, PNCounter, Query, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TransitDispatchEvent, TransitDispatchGuardrail, VectorClock, assertOperation };
