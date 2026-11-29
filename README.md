@@ -410,6 +410,52 @@ console.log(`Status: ${report.status}, Pass Rate: ${report.passRatePercent}% in 
 
 ---
 
+## Transit Dispatch Guardrail & Verification Engine
+
+Production-grade real-time dispatch validation and safety guardrail engine (`TransitDispatchGuardrail`) for multi-agency transit networks and operational back-office hubs. Validates dispatch events, route adjustments, and rider communications against strict authority roles, geographic coordinate envelopes, temporal freshness windows, and AI confidence thresholds before syncing over distributed CRDT channels.
+
+### Key Capabilities
+
+- **Confidence-Threshold Escalation**: Events with confidence scores below the minimum threshold (default `0.85`), or marked `HIGH`/`CRITICAL` severity, automatically escalate to human supervisors rather than auto-dispatching.
+- **Role-Based Authority Enforcement**: Restricts sensitive actions (e.g., `SERVICE_SUSPENSION`, `ROUTE_DIVERSION`) to authorized roles (`SUPERVISOR`, `SYSTEM_ADMIN`).
+- **Cryptographic Audit Fingerprint**: Automatically seals every evaluated dispatch action with a deterministic SHA-256 fingerprint for non-repudiation and replay defense.
+- **Temporal Freshness & Geo-Envelopes**: Validates event freshness against configurable time-drift windows and validates geographic coordinate bounds.
+
+### Usage Example
+
+```typescript
+import { TransitDispatchGuardrail, TransitDispatchEvent } from 'syncforge';
+
+const guardrail = new TransitDispatchGuardrail({
+  minAutoDispatchConfidence: 0.85,
+  maxEventAgeMs: 300_000,
+});
+
+const event: TransitDispatchEvent = {
+  eventId: 'disp-2026-11-001',
+  agencyId: 'agency-metro-transit',
+  routeId: 'route-express-12',
+  severity: 'LOW',
+  actionType: 'RIDER_NOTIFICATION',
+  confidenceScore: 0.94,
+  coordinates: { lat: 51.5074, lon: -0.1278 },
+  timestampIso: '2026-11-29T10:00:00.000Z',
+  expiresAtIso: '2026-11-29T10:30:00.000Z',
+  authorityRole: 'OPERATOR',
+  message: 'Platform 3 gate reopened following scheduled inspection.',
+};
+
+const result = guardrail.validateEvent(event);
+console.log(`Status: ${result.status}, Auto-Dispatched: ${result.autoDispatched}, Fingerprint: ${result.auditFingerprint.slice(0, 16)}...`);
+```
+
+### Operational Limits
+
+- Freshness validation operates against system monotonic clock comparisons; distributed edge nodes must maintain NTP clock synchronization within target latency tolerances.
+- High-impact emergency overrides (e.g. city-wide service stoppages) require mandatory human-in-the-loop escalation by architectural policy.
+
+---
+
 ## 📄 License
 
 **Dual-licensed — choose either:**
