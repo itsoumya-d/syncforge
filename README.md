@@ -519,6 +519,85 @@ Defects that cannot be resolved mechanically with mathematical certainty (such a
 
 ---
 
+## AI Solution Pipeline
+
+The `AISolutionPipeline` (`src/ai-pipeline.ts`) provides a reusable, smart engineering framework for delivering practical AI solutions on top of SyncForge data collections. It enables engineering teams to implement proven AI design patterns—including context retrieval, safe prompt templating, token budget clamping, structured output validation, and automated fallback retry mechanics.
+
+### What it does
+
+- **Safe Prompt Templating:** Validates and interpolates variables into reusable prompt templates while preventing prototype pollution and unpopulated variable leaks.
+- **Context Resolution & Token Budgeting:** Serializes SyncForge documents into prompt-ready context while enforcing strict token budget bounds (`maxContextTokens`) to prevent context window overflow.
+- **Structured Schema Validation:** Validates model outputs against defined JSON schema contracts (types and required fields), eliminating hallucinated or corrupted payload structures.
+- **Resilient Fallback & Retry:** Automatically retries transient model timeouts and execution failures up to configured retry thresholds before executing deterministic fallback routines.
+- **Audit Logging & Tracing:** Emits immutable audit records with execution duration, token metrics, trace IDs, and error metadata for operational visibility.
+
+### Runnable Example
+
+```typescript
+import { AISolutionPipeline, PromptTemplate } from 'syncforge';
+
+// 1. Initialize pipeline with model configuration and output schema
+const pipeline = new AISolutionPipeline({
+  model: 'claude-3-5-sonnet',
+  maxContextTokens: 4000,
+  maxRetries: 2,
+  outputSchema: {
+    summary: 'string',
+    recommendation: 'string',
+  },
+});
+
+// 2. Define reusable prompt template
+const template: PromptTemplate = {
+  name: 'document_analyzer',
+  template: 'Documents:\n{{context}}\n\nTask: {{task}}\n\nProvide output in JSON format.',
+  requiredVariables: ['context', 'task'],
+};
+
+// 3. Resolve context from SyncForge documents
+const docs = [
+  { id: 'doc-1', title: 'Q3 Product Plan', notes: 'Focus on AI reuse and proven patterns.' },
+  { id: 'doc-2', title: 'Engineering Goals', notes: 'Increase pipeline reliability and CI automation.' },
+];
+const context = pipeline.resolveContext(docs, 2000);
+
+// 4. Format prompt safely
+const prompt = pipeline.formatPrompt(template, {
+  context,
+  task: 'Summarize strategic engineering priorities.',
+});
+
+// 5. Execute model with automatic fallback
+const result = await pipeline.execute(
+  prompt,
+  async (p) => {
+    // Invoke LLM API
+    return JSON.stringify({
+      summary: 'Focus on AI reuse, proven patterns, and CI reliability.',
+      recommendation: 'Adopt centralized prompt pipelines and schema guards.',
+    });
+  },
+  async () => {
+    // Deterministic fallback if model invocation fails
+    return {
+      summary: 'Cached operational summary.',
+      recommendation: 'Refer to static engineering guidelines.',
+    };
+  }
+);
+
+console.log(result.output.summary);
+console.log(`Trace: ${result.traceId}, Duration: ${result.durationMs}ms`);
+```
+
+### Operational Limits & Boundaries
+
+- **Token Estimation Heuristic:** Context token calculations use a character-to-token heuristic (~4 chars/token). For strict token-boundary APIs, allow a 10% safety margin.
+- **Schema Validation Scope:** Validates top-level object property existence and primitive types (`string`, `number`, `boolean`, `object`, `array`). Deep nested schema validation should be delegated to Zod or JSON Schema validators.
+- **In-Memory Audit Log:** Audit records are retained in memory. Production deployments should pipe `getAuditLogs()` to centralized OpenTelemetry or CloudWatch collectors.
+
+---
+
 ## 📄 License
 
 **Dual-licensed — choose either:**

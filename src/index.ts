@@ -18,3 +18,4 @@ export * from './sync/sync-manager';
 export * from './test-automation';
 export * from './transit-dispatch-guardrail';
 export * from './verify-repair';
+export * from './ai-pipeline';
