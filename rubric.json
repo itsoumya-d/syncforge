@@ -1,0 +1,35 @@
+{
+  "name": "syncforge-operation-rubric",
+  "version": "1.0.0",
+  "minPassingScore": 80,
+  "checks": [
+    {
+      "id": "envelope_schema",
+      "weight": 25,
+      "category": "schema",
+      "faultType": "mechanical",
+      "description": "Envelope is an object with valid, trimmed identifiers (id, collection, docId, field, peerId)."
+    },
+    {
+      "id": "operation_type",
+      "weight": 25,
+      "category": "semantics",
+      "faultType": "mechanical",
+      "description": "Operation type matches supported CRDT operation types (set, delete, inc, dec, add, remove)."
+    },
+    {
+      "id": "timestamp_bounds",
+      "weight": 25,
+      "category": "ordering",
+      "faultType": "mechanical",
+      "description": "Lamport timestamp is a non-negative safe integer within valid bounds."
+    },
+    {
+      "id": "payload_integrity",
+      "weight": 25,
+      "category": "security_and_type",
+      "faultType": "hybrid",
+      "description": "Payload matches operation type contract with zero prototype pollution keys."
+    }
+  ]
+}

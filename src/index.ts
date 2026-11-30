@@ -17,3 +17,4 @@ export * from './sync/vector-clock';
 export * from './sync/sync-manager';
 export * from './test-automation';
 export * from './transit-dispatch-guardrail';
+export * from './verify-repair';

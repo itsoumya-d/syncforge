@@ -462,4 +462,71 @@ declare class TransitDispatchGuardrail {
     validateBatch(events: TransitDispatchEvent[], nowIso?: string): DispatchValidationResult[];
 }
 
-export { type AuthorityRole, AutomatedTestScriptEngine, Collection, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, EventEmitter, GCounter, type GeoCoordinate, type GuardrailOptions, IndexedDBAdapter, LWWMap, LWWRegister, MemoryAdapter, ORSet, type Operation, type OperationType, PNCounter, Query, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TransitDispatchEvent, TransitDispatchGuardrail, VectorClock, assertOperation };
+interface RubricCheck {
+    id: string;
+    weight: number;
+    category: string;
+    faultType: 'mechanical' | 'non_mechanical' | 'hybrid';
+    description: string;
+}
+interface RubricConfig {
+    name: string;
+    version: string;
+    minPassingScore: number;
+    checks: RubricCheck[];
+}
+interface FaultDetail {
+    checkId: string;
+    isMechanical: boolean;
+    field: string;
+    message: string;
+    actionProposed?: string;
+}
+interface VerificationReport {
+    score: number;
+    minPassingScore: number;
+    passed: boolean;
+    faults: FaultDetail[];
+    summary: string;
+}
+interface LedgerEntry {
+    round: number;
+    timestamp: string;
+    scoreBefore: number;
+    scoreAfter: number;
+    passed: boolean;
+    fixesApplied: string[];
+    reportedIssues: string[];
+}
+interface RepairLoopResult {
+    envelope: any;
+    rounds: number;
+    passed: boolean;
+    initialScore: number;
+    finalScore: number;
+    ledger: LedgerEntry[];
+    reportedIssues: string[];
+}
+declare const DEFAULT_RUBRIC: RubricConfig;
+/**
+ * SyncForgeVerifier evaluates operation envelopes against a declarative rubric
+ * returning a score (0 - 100), pass status, and categorized faults.
+ */
+declare class SyncForgeVerifier {
+    private rubric;
+    constructor(rubric?: RubricConfig);
+    getRubric(): RubricConfig;
+    verify(envelope: unknown): VerificationReport;
+}
+/**
+ * SyncForgeRepairEngine executes up to 3 iterative repair rounds on mechanical faults,
+ * leaving non-mechanical faults untouched for human review and recording every round
+ * to a JSONL audit ledger.
+ */
+declare class SyncForgeRepairEngine {
+    private verifier;
+    constructor(verifier?: SyncForgeVerifier);
+    repair(envelope: unknown, ledgerPath?: string, maxRounds?: number): RepairLoopResult;
+}
+
+export { type AuthorityRole, AutomatedTestScriptEngine, Collection, DEFAULT_RUBRIC, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, EventEmitter, type FaultDetail, GCounter, type GeoCoordinate, type GuardrailOptions, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, ORSet, type Operation, type OperationType, PNCounter, Query, type RepairLoopResult, type RubricCheck, type RubricConfig, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TransitDispatchEvent, TransitDispatchGuardrail, VectorClock, type VerificationReport, assertOperation };
