@@ -529,4 +529,114 @@ declare class SyncForgeRepairEngine {
     repair(envelope: unknown, ledgerPath?: string, maxRounds?: number): RepairLoopResult;
 }
 
-export { type AuthorityRole, AutomatedTestScriptEngine, Collection, DEFAULT_RUBRIC, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, EventEmitter, type FaultDetail, GCounter, type GeoCoordinate, type GuardrailOptions, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, ORSet, type Operation, type OperationType, PNCounter, Query, type RepairLoopResult, type RubricCheck, type RubricConfig, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TransitDispatchEvent, TransitDispatchGuardrail, VectorClock, type VerificationReport, assertOperation };
+declare class PipelineValidationError extends Error {
+    constructor(message: string);
+}
+declare class ContextLimitExceededError extends Error {
+    constructor(message: string);
+}
+declare class ModelExecutionError extends Error {
+    constructor(message: string);
+}
+interface PromptTemplate {
+    name: string;
+    template: string;
+    requiredVariables: string[];
+}
+interface PipelineConfig {
+    model: string;
+    maxContextTokens?: number;
+    maxRetries?: number;
+    outputSchema?: Record<string, 'string' | 'number' | 'boolean' | 'object' | 'array'>;
+}
+interface ExecutionResult<T = any> {
+    success: boolean;
+    output: T;
+    rawText: string;
+    tokensUsed: {
+        promptTokens: number;
+        completionTokens: number;
+        totalTokens: number;
+    };
+    traceId: string;
+    durationMs: number;
+    fallbackUsed: boolean;
+    error?: string;
+}
+interface AuditRecord {
+    traceId: string;
+    timestamp: string;
+    model: string;
+    promptLength: number;
+    tokensUsed: {
+        promptTokens: number;
+        completionTokens: number;
+        totalTokens: number;
+    };
+    durationMs: number;
+    success: boolean;
+    fallbackUsed: boolean;
+    error?: string;
+}
+declare class AISolutionPipeline {
+    private config;
+    private auditLogs;
+    constructor(config: PipelineConfig);
+    formatPrompt(template: PromptTemplate, variables: Record<string, any>): string;
+    resolveContext(documents: Array<Record<string, any>>, maxTokens?: number): string;
+    execute<T = any>(prompt: string, modelCaller: (p: string) => Promise<string>, fallback?: () => Promise<T>): Promise<ExecutionResult<T>>;
+    private recordAudit;
+    getAuditLogs(): ReadonlyArray<AuditRecord>;
+    clearAuditLogs(): void;
+}
+
+type RetentionEventType = 'SESSION_START' | 'PURCHASE' | 'ENGAGEMENT' | 'CHURN_SIGNAL' | 'REACTIVATION';
+type RetentionDecisionAction = 'REENGAGE' | 'OFFER_DISCOUNT' | 'HOLD' | 'CHURN_ALERT';
+interface RetentionEvent {
+    tenantId: string;
+    userId: string;
+    eventType: RetentionEventType;
+    timestampIso: string;
+    spendCents: number;
+    properties?: Record<string, unknown>;
+}
+interface RetentionMetricsResult {
+    tenantId: string;
+    date: string;
+    activeUsers: number;
+    retainedUsers: number;
+    retentionRate: number;
+    churnRiskCount: number;
+    totalSpendCents: number;
+    recommendedAction: RetentionDecisionAction;
+    auditHash: string;
+}
+interface QueryPlanSpec {
+    sql: string;
+    indexes: string[];
+    partitionKey: string;
+}
+interface BatchIngestResult {
+    accepted: number;
+    rejected: number;
+    errors: string[];
+}
+interface BatchRetentionEngineOptions {
+    churnInactivityDays?: number;
+    discountThresholdCents?: number;
+}
+declare class BatchRetentionEngine {
+    private readonly churnInactivityDays;
+    private readonly discountThresholdCents;
+    private eventsByTenant;
+    constructor(options?: BatchRetentionEngineOptions);
+    ingestEvent(event: RetentionEvent): {
+        valid: boolean;
+        error?: string;
+    };
+    ingestBatch(events: RetentionEvent[]): BatchIngestResult;
+    computeNightlyMetrics(tenantId: string, asOfDateIso: string): RetentionMetricsResult;
+    generateWarehouseQueryPlan(tenantId: string, partitionDate: string): QueryPlanSpec;
+}
+
+export { AISolutionPipeline, type AuditRecord, type AuthorityRole, AutomatedTestScriptEngine, type BatchIngestResult, BatchRetentionEngine, type BatchRetentionEngineOptions, Collection, ContextLimitExceededError, DEFAULT_RUBRIC, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, EventEmitter, type ExecutionResult, type FaultDetail, GCounter, type GeoCoordinate, type GuardrailOptions, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, ModelExecutionError, ORSet, type Operation, type OperationType, PNCounter, type PipelineConfig, PipelineValidationError, type PromptTemplate, Query, type QueryPlanSpec, type RepairLoopResult, type RetentionDecisionAction, type RetentionEvent, type RetentionEventType, type RetentionMetricsResult, type RubricCheck, type RubricConfig, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TransitDispatchEvent, TransitDispatchGuardrail, VectorClock, type VerificationReport, assertOperation };

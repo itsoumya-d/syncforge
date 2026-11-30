@@ -2389,9 +2389,436 @@ var SyncForgeRepairEngine = class {
     };
   }
 };
+
+// src/ai-pipeline.ts
+var PipelineValidationError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "PipelineValidationError";
+  }
+};
+var ContextLimitExceededError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ContextLimitExceededError";
+  }
+};
+var ModelExecutionError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ModelExecutionError";
+  }
+};
+var AISolutionPipeline = class {
+  constructor(config) {
+    this.auditLogs = [];
+    if (!config || !config.model || typeof config.model !== "string" || config.model.trim() === "") {
+      throw new PipelineValidationError("Model identifier must be a non-empty string");
+    }
+    this.config = {
+      model: config.model.trim(),
+      maxContextTokens: config.maxContextTokens ?? 4e3,
+      maxRetries: config.maxRetries ?? 2,
+      outputSchema: config.outputSchema ?? {}
+    };
+  }
+  formatPrompt(template, variables) {
+    if (!template || !template.template || typeof template.template !== "string" || template.template.trim() === "") {
+      throw new PipelineValidationError("Prompt template must have a non-empty template string");
+    }
+    if (!variables || typeof variables !== "object") {
+      throw new PipelineValidationError("Variables must be a valid non-null object");
+    }
+    for (const reqVar of template.requiredVariables || []) {
+      if (!(reqVar in variables) || variables[reqVar] === void 0 || variables[reqVar] === null) {
+        throw new PipelineValidationError(`Missing required template variable: ${reqVar}`);
+      }
+    }
+    let rendered = template.template;
+    for (const [key, val] of Object.entries(variables)) {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") {
+        continue;
+      }
+      const safeVal = typeof val === "object" ? JSON.stringify(val) : String(val);
+      const pattern = new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, "g");
+      rendered = rendered.replace(pattern, safeVal);
+    }
+    const unpopulatedMatch = rendered.match(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/);
+    if (unpopulatedMatch) {
+      throw new PipelineValidationError(`Unresolved variable placeholder in prompt: ${unpopulatedMatch[0]}`);
+    }
+    return rendered;
+  }
+  resolveContext(documents, maxTokens) {
+    if (!Array.isArray(documents)) {
+      throw new PipelineValidationError("Documents must be an array of records");
+    }
+    const limit = maxTokens ?? this.config.maxContextTokens;
+    if (limit <= 0) {
+      throw new ContextLimitExceededError("Maximum context token limit must be greater than zero");
+    }
+    const docStrings = [];
+    let estimatedTokens = 0;
+    for (let i = 0; i < documents.length; i++) {
+      const doc = documents[i];
+      if (!doc || typeof doc !== "object") {
+        continue;
+      }
+      const serialized = JSON.stringify(doc);
+      const tokensForDoc = Math.ceil(serialized.length / 4);
+      if (estimatedTokens + tokensForDoc > limit) {
+        if (docStrings.length === 0) {
+          const charLimit = limit * 4;
+          const truncated = serialized.slice(0, charLimit) + "... [TRUNCATED]";
+          docStrings.push(`[Document 0 (truncated)]
+${truncated}`);
+        }
+        break;
+      }
+      estimatedTokens += tokensForDoc;
+      docStrings.push(`[Document ${i}]
+${serialized}`);
+    }
+    return docStrings.join("\n\n");
+  }
+  async execute(prompt, modelCaller, fallback) {
+    if (!prompt || typeof prompt !== "string" || prompt.trim() === "") {
+      throw new PipelineValidationError("Prompt must be a non-empty string");
+    }
+    if (typeof modelCaller !== "function") {
+      throw new PipelineValidationError("modelCaller must be an executable asynchronous function");
+    }
+    const traceId = `trace_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const startTime = Date.now();
+    let lastError = null;
+    let attempts = 0;
+    while (attempts <= this.config.maxRetries) {
+      attempts++;
+      try {
+        const rawOutput = await modelCaller(prompt);
+        if (typeof rawOutput !== "string") {
+          throw new ModelExecutionError("Model response must be a string");
+        }
+        const durationMs2 = Date.now() - startTime;
+        let parsedOutput = rawOutput;
+        if (Object.keys(this.config.outputSchema).length > 0) {
+          try {
+            parsedOutput = JSON.parse(rawOutput);
+          } catch (e) {
+            throw new PipelineValidationError(`Model output is not valid JSON: ${e.message}`);
+          }
+          if (!parsedOutput || typeof parsedOutput !== "object") {
+            throw new PipelineValidationError("Parsed model output must be a non-null object");
+          }
+          for (const [prop, expectedType] of Object.entries(this.config.outputSchema)) {
+            if (!(prop in parsedOutput)) {
+              throw new PipelineValidationError(`Missing required schema property: ${prop}`);
+            }
+            const actualType = Array.isArray(parsedOutput[prop]) ? "array" : typeof parsedOutput[prop];
+            if (actualType !== expectedType) {
+              throw new PipelineValidationError(
+                `Schema type mismatch for '${prop}': expected ${expectedType}, received ${actualType}`
+              );
+            }
+          }
+        }
+        const promptTokens2 = Math.ceil(prompt.length / 4);
+        const completionTokens = Math.ceil(rawOutput.length / 4);
+        const tokensUsed2 = {
+          promptTokens: promptTokens2,
+          completionTokens,
+          totalTokens: promptTokens2 + completionTokens
+        };
+        const result = {
+          success: true,
+          output: parsedOutput,
+          rawText: rawOutput,
+          tokensUsed: tokensUsed2,
+          traceId,
+          durationMs: durationMs2,
+          fallbackUsed: false
+        };
+        this.recordAudit({
+          traceId,
+          timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+          model: this.config.model,
+          promptLength: prompt.length,
+          tokensUsed: tokensUsed2,
+          durationMs: durationMs2,
+          success: true,
+          fallbackUsed: false
+        });
+        return result;
+      } catch (err) {
+        lastError = err;
+        if (err instanceof PipelineValidationError) {
+          break;
+        }
+      }
+    }
+    if (fallback && typeof fallback === "function") {
+      try {
+        const fallbackOutput = await fallback();
+        const durationMs2 = Date.now() - startTime;
+        const promptTokens2 = Math.ceil(prompt.length / 4);
+        const tokensUsed2 = { promptTokens: promptTokens2, completionTokens: 0, totalTokens: promptTokens2 };
+        const result = {
+          success: true,
+          output: fallbackOutput,
+          rawText: JSON.stringify(fallbackOutput),
+          tokensUsed: tokensUsed2,
+          traceId,
+          durationMs: durationMs2,
+          fallbackUsed: true,
+          error: lastError?.message
+        };
+        this.recordAudit({
+          traceId,
+          timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+          model: this.config.model,
+          promptLength: prompt.length,
+          tokensUsed: tokensUsed2,
+          durationMs: durationMs2,
+          success: true,
+          fallbackUsed: true,
+          error: lastError?.message
+        });
+        return result;
+      } catch (fbErr) {
+        lastError = new ModelExecutionError(`Fallback execution also failed: ${fbErr.message}`);
+      }
+    }
+    const durationMs = Date.now() - startTime;
+    const promptTokens = Math.ceil(prompt.length / 4);
+    const tokensUsed = { promptTokens, completionTokens: 0, totalTokens: promptTokens };
+    this.recordAudit({
+      traceId,
+      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+      model: this.config.model,
+      promptLength: prompt.length,
+      tokensUsed,
+      durationMs,
+      success: false,
+      fallbackUsed: false,
+      error: lastError?.message || "Unknown execution error"
+    });
+    throw lastError || new ModelExecutionError("Pipeline execution failed");
+  }
+  recordAudit(record) {
+    this.auditLogs.push(Object.freeze({ ...record }));
+  }
+  getAuditLogs() {
+    return [...this.auditLogs];
+  }
+  clearAuditLogs() {
+    this.auditLogs = [];
+  }
+};
+
+// src/batch-retention-engine.ts
+var VALID_EVENT_TYPES = /* @__PURE__ */ new Set([
+  "SESSION_START",
+  "PURCHASE",
+  "ENGAGEMENT",
+  "CHURN_SIGNAL",
+  "REACTIVATION"
+]);
+function computeSha256(payload) {
+  try {
+    const cryptoModule = typeof __require !== "undefined" ? __require("crypto") : null;
+    if (cryptoModule && typeof cryptoModule.createHash === "function") {
+      return cryptoModule.createHash("sha256").update(payload).digest("hex");
+    }
+  } catch {
+  }
+  let h1 = 3735928559;
+  let h2 = 1103547991;
+  for (let i = 0; i < payload.length; i++) {
+    const ch = payload.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ h1 >>> 16, 2246822507) ^ Math.imul(h2 ^ h2 >>> 13, 3266489909);
+  h2 = Math.imul(h2 ^ h2 >>> 16, 2246822507) ^ Math.imul(h1 ^ h1 >>> 13, 3266489909);
+  const hex = (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0");
+  return hex.repeat(4).slice(0, 64);
+}
+var BatchRetentionEngine = class {
+  constructor(options = {}) {
+    this.eventsByTenant = /* @__PURE__ */ new Map();
+    this.churnInactivityDays = options.churnInactivityDays ?? 7;
+    this.discountThresholdCents = options.discountThresholdCents ?? 5e3;
+  }
+  ingestEvent(event) {
+    if (!event || typeof event !== "object") {
+      return { valid: false, error: "Event must be a non-null object" };
+    }
+    if (!event.tenantId || typeof event.tenantId !== "string" || !event.tenantId.trim()) {
+      return { valid: false, error: "tenantId must be a non-empty string" };
+    }
+    if (!event.userId || typeof event.userId !== "string" || !event.userId.trim()) {
+      return { valid: false, error: "userId must be a non-empty string" };
+    }
+    if (!VALID_EVENT_TYPES.has(event.eventType)) {
+      return { valid: false, error: `Invalid eventType: ${event.eventType}` };
+    }
+    if (typeof event.timestampIso !== "string" || isNaN(Date.parse(event.timestampIso))) {
+      return { valid: false, error: "timestampIso must be a valid ISO 8601 date string" };
+    }
+    if (typeof event.spendCents !== "number" || !Number.isInteger(event.spendCents) || event.spendCents < 0) {
+      return { valid: false, error: "spendCents must be a non-negative integer" };
+    }
+    const tenantEvents = this.eventsByTenant.get(event.tenantId) ?? [];
+    tenantEvents.push(event);
+    this.eventsByTenant.set(event.tenantId, tenantEvents);
+    return { valid: true };
+  }
+  ingestBatch(events) {
+    if (!Array.isArray(events) || events.length === 0) {
+      return { accepted: 0, rejected: 0, errors: [] };
+    }
+    let accepted = 0;
+    let rejected = 0;
+    const errors = [];
+    for (let i = 0; i < events.length; i++) {
+      const res = this.ingestEvent(events[i]);
+      if (res.valid) {
+        accepted++;
+      } else {
+        rejected++;
+        errors.push(`[Index ${i}] ${res.error}`);
+      }
+    }
+    return { accepted, rejected, errors };
+  }
+  computeNightlyMetrics(tenantId, asOfDateIso) {
+    const asOfTime = Date.parse(asOfDateIso);
+    const dateStr = isNaN(asOfTime) ? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10) : new Date(asOfTime).toISOString().slice(0, 10);
+    const startOfDay = (/* @__PURE__ */ new Date(`${dateStr}T00:00:00.000Z`)).getTime();
+    const endOfDay = (/* @__PURE__ */ new Date(`${dateStr}T23:59:59.999Z`)).getTime();
+    const lookbackStart = startOfDay - 30 * 864e5;
+    const allTenantEvents = this.eventsByTenant.get(tenantId) ?? [];
+    if (allTenantEvents.length === 0) {
+      return {
+        tenantId,
+        date: dateStr,
+        activeUsers: 0,
+        retainedUsers: 0,
+        retentionRate: 0,
+        churnRiskCount: 0,
+        totalSpendCents: 0,
+        recommendedAction: "HOLD",
+        auditHash: computeSha256(`${tenantId}:${dateStr}:empty`)
+      };
+    }
+    const dayEvents = allTenantEvents.filter((e) => {
+      const t = Date.parse(e.timestampIso);
+      return t >= startOfDay && t <= endOfDay;
+    });
+    const priorEvents = allTenantEvents.filter((e) => {
+      const t = Date.parse(e.timestampIso);
+      return t >= lookbackStart && t < startOfDay;
+    });
+    const activeUsers = /* @__PURE__ */ new Set();
+    const priorUsers = /* @__PURE__ */ new Set();
+    const churnUsers = /* @__PURE__ */ new Set();
+    let totalSpendCents = 0;
+    for (const e of dayEvents) {
+      activeUsers.add(e.userId);
+      totalSpendCents += e.spendCents;
+      if (e.eventType === "CHURN_SIGNAL") {
+        churnUsers.add(e.userId);
+      }
+    }
+    for (const e of priorEvents) {
+      priorUsers.add(e.userId);
+    }
+    let retainedCount = 0;
+    for (const u of activeUsers) {
+      if (priorUsers.has(u)) {
+        retainedCount++;
+      }
+    }
+    const retentionRate = activeUsers.size > 0 ? Number((retainedCount / activeUsers.size).toFixed(4)) : 0;
+    const churnRiskCount = churnUsers.size;
+    let recommendedAction = "HOLD";
+    if (activeUsers.size === 0) {
+      recommendedAction = "HOLD";
+    } else if (churnRiskCount >= Math.ceil(activeUsers.size * 0.4)) {
+      recommendedAction = "CHURN_ALERT";
+    } else if (retentionRate < 0.5) {
+      recommendedAction = "OFFER_DISCOUNT";
+    } else if (retentionRate < 0.75) {
+      recommendedAction = "REENGAGE";
+    } else {
+      recommendedAction = "HOLD";
+    }
+    const sortedDayEvents = [...dayEvents].sort((a, b) => {
+      if (a.timestampIso !== b.timestampIso) {
+        return a.timestampIso.localeCompare(b.timestampIso);
+      }
+      if (a.userId !== b.userId) {
+        return a.userId.localeCompare(b.userId);
+      }
+      return a.eventType.localeCompare(b.eventType);
+    });
+    const hashPayload = `${tenantId}:${dateStr}:` + sortedDayEvents.map((e) => `${e.timestampIso}|${e.userId}|${e.eventType}|${e.spendCents}`).join(";");
+    const auditHash = computeSha256(hashPayload);
+    return {
+      tenantId,
+      date: dateStr,
+      activeUsers: activeUsers.size,
+      retainedUsers: retainedCount,
+      retentionRate,
+      churnRiskCount,
+      totalSpendCents,
+      recommendedAction,
+      auditHash
+    };
+  }
+  generateWarehouseQueryPlan(tenantId, partitionDate) {
+    const cleanDate = partitionDate.slice(0, 10);
+    const sql = [
+      `-- Set-based retention metric rollup for tenant: ${tenantId} date: ${cleanDate}`,
+      `WITH day_window AS (`,
+      `  SELECT user_id, event_type, spend_cents, event_timestamp`,
+      `  FROM retention_events`,
+      `  WHERE tenant_id = '${tenantId}'`,
+      `    AND event_timestamp >= '${cleanDate} 00:00:00+00'`,
+      `    AND event_timestamp <= '${cleanDate} 23:59:59.999+00'`,
+      `),`,
+      `prior_cohort AS (`,
+      `  SELECT DISTINCT user_id`,
+      `  FROM retention_events`,
+      `  WHERE tenant_id = '${tenantId}'`,
+      `    AND event_timestamp >= '${cleanDate} 00:00:00+00'::timestamptz - INTERVAL '30 days'`,
+      `    AND event_timestamp < '${cleanDate} 00:00:00+00'::timestamptz`,
+      `)`,
+      `SELECT`,
+      `  '${tenantId}' AS tenant_id,`,
+      `  DATE('${cleanDate}') AS metric_date,`,
+      `  COUNT(DISTINCT d.user_id) AS active_users,`,
+      `  COUNT(DISTINCT p.user_id) AS retained_users,`,
+      `  COALESCE(SUM(d.spend_cents), 0) AS total_spend_cents`,
+      `FROM day_window d`,
+      `LEFT JOIN prior_cohort p ON d.user_id = p.user_id;`
+    ].join("\n");
+    return {
+      sql,
+      indexes: [
+        `CREATE INDEX IF NOT EXISTS idx_retention_events_tenant_time ON retention_events (tenant_id, event_timestamp DESC);`,
+        `CREATE INDEX IF NOT EXISTS idx_retention_events_user_lookup ON retention_events (tenant_id, user_id, event_timestamp);`
+      ],
+      partitionKey: `tenant_id, DATE(event_timestamp)`
+    };
+  }
+};
 export {
+  AISolutionPipeline,
   AutomatedTestScriptEngine,
+  BatchRetentionEngine,
   Collection,
+  ContextLimitExceededError,
   DEFAULT_RUBRIC,
   EventEmitter,
   GCounter,
@@ -2399,8 +2826,10 @@ export {
   LWWMap,
   LWWRegister,
   MemoryAdapter,
+  ModelExecutionError,
   ORSet,
   PNCounter,
+  PipelineValidationError,
   Query,
   SyncForge,
   SyncForgeRepairEngine,

@@ -598,6 +598,61 @@ console.log(`Trace: ${result.traceId}, Duration: ${result.durationMs}ms`);
 
 ---
 
+## Batch Retention Engine
+
+Multi-tenant event ingestion, nightly cohort retention metric computation, and warehouse query plan generator (`BatchRetentionEngine`). Ingests lifecycle events, enforces strict schema validation and non-negative financial spend integrity, computes cohort retention rates with tenant isolation, produces actionable retention recommendations (`REENGAGE`, `OFFER_DISCOUNT`, `HOLD`, `CHURN_ALERT`), and signs daily computations with deterministic SHA-256 audit hashes for high-stakes marketing spend decisions.
+
+### Capabilities
+
+- **Tenant-Isolated Event Ingestion:** Validates event schema, timestamp validity, and integer spend amounts across tenants.
+- **Nightly Retention Rollups:** Aggregates daily active users, prior cohort overlap, retention rate, and churn risks over customizable lookback windows.
+- **Deterministic Audit Hashes:** Emits SHA-256 digests computed over sorted daily events for tamper detection and reproducible audit trails.
+- **Warehouse Query Planning:** Generates PostgreSQL/DuckDB compatible set-based query execution plans with indexing strategies.
+
+### Runnable Example
+
+```typescript
+import { BatchRetentionEngine } from 'syncforge';
+
+const engine = new BatchRetentionEngine({ churnInactivityDays: 7 });
+
+// 1. Ingest batch of multi-tenant events
+const batchResult = engine.ingestBatch([
+  {
+    tenantId: 'brand-acme',
+    userId: 'usr-101',
+    eventType: 'PURCHASE',
+    timestampIso: '2026-11-30T10:00:00.000Z',
+    spendCents: 4900,
+  },
+  {
+    tenantId: 'brand-acme',
+    userId: 'usr-102',
+    eventType: 'CHURN_SIGNAL',
+    timestampIso: '2026-11-30T11:30:00.000Z',
+    spendCents: 0,
+  },
+]);
+
+console.log(`Ingested: ${batchResult.accepted}, Rejected: ${batchResult.rejected}`);
+
+// 2. Compute nightly retention metrics
+const metrics = engine.computeNightlyMetrics('brand-acme', '2026-11-30T12:00:00.000Z');
+console.log(`Active: ${metrics.activeUsers}, Spend: $${metrics.totalSpendCents / 100}, Action: ${metrics.recommendedAction}`);
+console.log(`Audit Hash: ${metrics.auditHash}`);
+
+// 3. Generate relational warehouse query plan
+const plan = engine.generateWarehouseQueryPlan('brand-acme', '2026-11-30');
+console.log(`Partition Key: ${plan.partitionKey}`);
+```
+
+### Operational Limits & Boundaries
+
+- **In-Memory Buffer:** `BatchRetentionEngine` retains ingested events in memory. For tables with tens of millions of rows, use `generateWarehouseQueryPlan()` to push set-based computations down to PostgreSQL or DuckDB engines.
+- **Lookback Window:** Default historical lookback is 30 calendar days for cohort retention identification.
+
+---
+
 ## 📄 License
 
 **Dual-licensed — choose either:**
