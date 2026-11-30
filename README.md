@@ -456,6 +456,69 @@ console.log(`Status: ${result.status}, Auto-Dispatched: ${result.autoDispatched}
 
 ---
 
+## Verify-and-Repair Quality Loop
+
+Production quality assurance and automated envelope repair loop (`SyncForgeVerifier`, `SyncForgeRepairEngine`) for sync payloads and distributed CRDT operations. Scores incoming operations from 0 to 100 against a declarative rubric (`rubric.json`), mechanically repairs routine formatting and coercion issues across up to 3 iterative rounds, logs an append-only JSONL audit ledger, and reports non-mechanical defects for human review without speculative guessing.
+
+### Scoring Rubric
+
+Passing score threshold: **80 / 100**. Maximum repair rounds: **3**.
+
+| Check ID | Weight | Category | Fault Type | Verification & Repair Rule |
+|:---|:---:|:---|:---|:---|
+| `envelope_schema` | 25 | Schema | Mechanical | Validates required identifiers (`collection`, `docId`, `field`, `peerId`). Trims leading/trailing whitespace; synthesizes missing `id` as `${peerId}-${timestamp}`. |
+| `operation_type` | 25 | Semantics | Mechanical | Enforces supported CRDT operation types (`set`, `delete`, `inc`, `dec`, `add`, `remove`). Normalizes uppercase/mixed-case operation types to lowercase. Unrecognized types are reported. |
+| `timestamp_bounds` | 25 | Ordering | Mechanical | Validates Lamport timestamps as non-negative safe integers. Coerces valid numeric strings or truncates floating-point numbers. Negative or NaN timestamps are reported as non-mechanical defects. |
+| `payload_integrity` | 25 | Security & Type | Hybrid | Strictly rejects prototype pollution keys (`__proto__`, `constructor`, `prototype`). Normalizes counter deltas to positive numbers, defaults missing deltas to 1, and parses JSON-encoded object strings for `set` operations. |
+
+### Before / After Example
+
+```typescript
+import { SyncForgeVerifier, SyncForgeRepairEngine } from 'syncforge';
+
+const verifier = new SyncForgeVerifier();
+const engine = new SyncForgeRepairEngine(verifier);
+
+// 1. Incoming broken payload with routine mechanical faults
+const unverifiedPayload = {
+  id: '',                     // Missing ID
+  type: 'SET',                // Uppercase operation type
+  collection: '  users  ',    // Untrimmed identifier
+  docId: 'usr-456  ',         // Untrimmed identifier
+  field: '  settings',        // Untrimmed identifier
+  value: '{"theme":"dark"}',  // Stringified JSON object
+  timestamp: '150',           // Numeric string timestamp
+  peerId: 'peer-node-2',
+};
+
+// Initial verification score
+const initialReport = verifier.verify(unverifiedPayload);
+console.log(`Initial Score: ${initialReport.score}/100 - Status: ${initialReport.passed ? 'PASSED' : 'FAILED'}`);
+// Output: Initial Score: 25/100 - Status: FAILED (4 mechanical faults)
+
+// 2. Automated repair loop with JSONL audit trail
+const result = engine.repair(unverifiedPayload, './audit_ledger.jsonl');
+console.log(`Final Score: ${result.finalScore}/100 - Status: ${result.passed ? 'PASSED' : 'FAILED'} in Round ${result.rounds}`);
+// Output: Final Score: 100/100 - Status: PASSED in Round 1
+// Cleaned envelope:
+// {
+//   id: 'peer-node-2-150',
+//   type: 'set',
+//   collection: 'users',
+//   docId: 'usr-456',
+//   field: 'settings',
+//   value: { theme: 'dark' },
+//   timestamp: 150,
+//   peerId: 'peer-node-2'
+// }
+```
+
+### Non-Mechanical Safety Guarantee
+
+Defects that cannot be resolved mechanically with mathematical certainty (such as missing `docId`, unrecognized operation types, or security violations like `__proto__` injection) are never fabricated or guessed. They are flagged with `isMechanical: false`, added to `reportedIssues`, and surfaced directly for human review.
+
+---
+
 ## 📄 License
 
 **Dual-licensed — choose either:**
