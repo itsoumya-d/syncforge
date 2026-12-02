@@ -1,0 +1,32 @@
+[
+  {
+    "id": "peer-node-1-100",
+    "type": "set",
+    "collection": "users",
+    "docId": "usr-100",
+    "field": "profile",
+    "value": { "name": "Alice", "role": "editor" },
+    "timestamp": 100,
+    "peerId": "peer-node-1"
+  },
+  {
+    "id": "",
+    "type": "SET",
+    "collection": "  users  ",
+    "docId": "usr-200  ",
+    "field": "  settings",
+    "value": "{\"theme\":\"dark\"}",
+    "timestamp": "150",
+    "peerId": "peer-node-2"
+  },
+  {
+    "id": "peer-node-3-300",
+    "type": "MERGE_INVALID",
+    "collection": "orders",
+    "docId": "ord-300",
+    "field": "status",
+    "value": "pending",
+    "timestamp": 300,
+    "peerId": "peer-node-3"
+  }
+]

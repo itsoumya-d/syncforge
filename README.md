@@ -653,6 +653,21 @@ console.log(`Partition Key: ${plan.partitionKey}`);
 
 ---
 
+## Use it from an agent
+
+Install the skill into Claude Code, Codex, or Cursor from your local clone:
+
+```bash
+git clone https://github.com/itsoumya-d/syncforge.git && cd syncforge
+npm ci && npm run build
+cp -R skills/syncforge ~/.claude/skills/syncforge
+```
+
+First prompt to give your agent:
+> Use the `syncforge` skill to inspect `skills/syncforge/fixtures/sample-operations.json`, preview repairs without writing to disk, and compute the retention query plan on `skills/syncforge/fixtures/sample-retention.json`.
+
+---
+
 ## 📄 License
 
 **Dual-licensed — choose either:**
