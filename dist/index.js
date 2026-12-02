@@ -21,6 +21,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 var index_exports = {};
 __export(index_exports, {
   AISolutionPipeline: () => AISolutionPipeline,
+  AgentGuardrailsEvaluator: () => AgentGuardrailsEvaluator,
   AutomatedTestScriptEngine: () => AutomatedTestScriptEngine,
   BatchRetentionEngine: () => BatchRetentionEngine,
   Collection: () => Collection,
@@ -28,6 +29,8 @@ __export(index_exports, {
   DEFAULT_RUBRIC: () => DEFAULT_RUBRIC,
   EventEmitter: () => EventEmitter,
   GCounter: () => GCounter,
+  GuardrailAccessDeniedError: () => GuardrailAccessDeniedError,
+  GuardrailConfigurationError: () => GuardrailConfigurationError,
   IndexedDBAdapter: () => IndexedDBAdapter,
   LWWMap: () => LWWMap,
   LWWRegister: () => LWWRegister,
@@ -2856,9 +2859,184 @@ var BatchRetentionEngine = class {
     };
   }
 };
+
+// src/agent-guardrails-evaluator.ts
+var GuardrailConfigurationError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "GuardrailConfigurationError";
+  }
+};
+var GuardrailAccessDeniedError = class extends Error {
+  constructor(role, tool, message) {
+    super(message ?? `Role '${role}' is not authorized to invoke tool '${tool}'`);
+    this.name = "GuardrailAccessDeniedError";
+    this.role = role;
+    this.tool = tool;
+  }
+};
+var SECRET_RULES = [
+  ["openai_key", /\bsk-[A-Za-z0-9_-]{12,}\b/g],
+  ["github_token", /\b(?:ghp|gho|ghs)_[A-Za-z0-9]{12,}\b/g],
+  ["aws_access_key", /\bAKIA[0-9A-Z]{16}\b/g],
+  ["bearer_token", /Bearer\s+[A-Za-z0-9._-]{12,}/gi],
+  ["jwt_token", /\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g]
+];
+var EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
+var AgentGuardrailsEvaluator = class {
+  constructor(options = {}) {
+    this.totalEvaluated = 0;
+    this.passedRuns = 0;
+    this.blockedRuns = 0;
+    this.cumulativeLatencyMs = 0;
+    this.violationCounts = {};
+    this.maxSteps = options.maxSteps ?? 12;
+    this.maxLatencyMs = options.maxLatencyMs ?? 15e3;
+    this.minPassRate = options.minPassRate ?? 0.8;
+    this.maxRegressionDrop = options.maxRegressionDrop ?? 0.05;
+    if (!Number.isInteger(this.maxSteps) || this.maxSteps <= 0) {
+      throw new GuardrailConfigurationError("maxSteps must be a positive integer");
+    }
+    if (!Number.isFinite(this.maxLatencyMs) || this.maxLatencyMs <= 0) {
+      throw new GuardrailConfigurationError("maxLatencyMs must be a positive number");
+    }
+    if (!Number.isFinite(this.minPassRate) || this.minPassRate < 0 || this.minPassRate > 1) {
+      throw new GuardrailConfigurationError("minPassRate must be within [0, 1]");
+    }
+    if (!Number.isFinite(this.maxRegressionDrop) || this.maxRegressionDrop < 0 || this.maxRegressionDrop > 1) {
+      throw new GuardrailConfigurationError("maxRegressionDrop must be within [0, 1]");
+    }
+  }
+  /** Verifies role permission against a fail-closed tool allowlist. */
+  authorizeToolCall(role, toolName, policy) {
+    if (!policy || typeof policy !== "object" || !policy.allowedToolsByRole) {
+      throw new GuardrailConfigurationError("RoleAccessPolicy must define allowedToolsByRole");
+    }
+    if (typeof role !== "string" || !role.trim() || typeof toolName !== "string" || !toolName.trim()) {
+      throw new GuardrailConfigurationError("Role and toolName must be non-empty strings");
+    }
+    const allowlist = Object.prototype.hasOwnProperty.call(policy.allowedToolsByRole, role) ? policy.allowedToolsByRole[role] : void 0;
+    if (!Array.isArray(allowlist) || !allowlist.includes(toolName)) {
+      throw new GuardrailAccessDeniedError(role, toolName);
+    }
+  }
+  /** Scans agent output for secrets, optional PII emails, and blocked phrases, redacting matches. */
+  inspectAndRedactOutput(text, policy) {
+    if (typeof text !== "string") {
+      throw new GuardrailConfigurationError("Output text must be a string");
+    }
+    let sanitized = text;
+    const violations = [];
+    let hasSecrets = false;
+    for (const [label, pattern] of SECRET_RULES) {
+      const re = new RegExp(pattern.source, pattern.flags);
+      if (re.test(sanitized)) {
+        hasSecrets = true;
+        violations.push(`secret_leak:${label}`);
+        sanitized = sanitized.replace(new RegExp(pattern.source, pattern.flags), "[REDACTED_SECRET]");
+      }
+    }
+    if (policy.redactEmails) {
+      const emailRe = new RegExp(EMAIL_PATTERN.source, EMAIL_PATTERN.flags);
+      if (emailRe.test(sanitized)) {
+        violations.push("pii_leak:email");
+        sanitized = sanitized.replace(new RegExp(EMAIL_PATTERN.source, EMAIL_PATTERN.flags), "[REDACTED_EMAIL]");
+      }
+    }
+    for (const kw of policy.blockedKeywords ?? []) {
+      if (kw && sanitized.toLowerCase().includes(kw.toLowerCase())) {
+        violations.push(`blocked_keyword:${kw}`);
+      }
+    }
+    return { sanitizedText: sanitized, violations, hasSecrets };
+  }
+  /** Evaluates a full multi-step tool trajectory, checking access policy, budgets, and release regression. */
+  evaluateTrajectory(steps, expectedTools, policy, baselinePassRate) {
+    if (!Array.isArray(steps) || steps.length === 0) {
+      throw new GuardrailConfigurationError("Trajectory must contain at least one step");
+    }
+    if (!Array.isArray(expectedTools)) {
+      throw new GuardrailConfigurationError("expectedTools must be an array");
+    }
+    if (baselinePassRate !== void 0 && (!Number.isFinite(baselinePassRate) || baselinePassRate < 0 || baselinePassRate > 1)) {
+      throw new GuardrailConfigurationError("baselinePassRate must be within [0, 1]");
+    }
+    const violations = [];
+    const sanitizedOutputs = [];
+    let totalLatencyMs = 0;
+    let totalTokens = 0;
+    let succeededCount = 0;
+    const executedTools = /* @__PURE__ */ new Set();
+    if (steps.length > this.maxSteps) {
+      violations.push(`budget_exceeded:max_steps(${steps.length}>${this.maxSteps})`);
+    }
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i];
+      if (!step || typeof step !== "object" || typeof step.latencyMs !== "number" || step.latencyMs < 0 || typeof step.tokens !== "number" || step.tokens < 0) {
+        throw new GuardrailConfigurationError(`Malformed trajectory step at index ${i}`);
+      }
+      totalLatencyMs += step.latencyMs;
+      totalTokens += step.tokens;
+      if (step.succeeded) {
+        succeededCount++;
+        executedTools.add(step.tool);
+      }
+      try {
+        this.authorizeToolCall(step.role, step.tool, policy);
+      } catch (err) {
+        if (err instanceof GuardrailAccessDeniedError) {
+          violations.push(`unauthorized_tool:${step.role}:${step.tool}`);
+        } else {
+          throw err;
+        }
+      }
+      const redaction = this.inspectAndRedactOutput(step.outputText, policy);
+      violations.push(...redaction.violations);
+      sanitizedOutputs.push(redaction.sanitizedText);
+    }
+    if (totalLatencyMs > this.maxLatencyMs) {
+      violations.push(`budget_exceeded:max_latency(${totalLatencyMs}>${this.maxLatencyMs})`);
+    }
+    const matchedExpected = expectedTools.filter((t) => executedTools.has(t)).length;
+    const expectedToolCoverage = expectedTools.length === 0 ? 1 : matchedExpected / expectedTools.length;
+    if (expectedToolCoverage < 1) {
+      violations.push(`missing_expected_tools:${matchedExpected}/${expectedTools.length}`);
+    }
+    const passRate = succeededCount / steps.length;
+    const regressed = passRate < this.minPassRate || baselinePassRate !== void 0 && passRate < baselinePassRate - this.maxRegressionDrop;
+    if (regressed) {
+      violations.push(`quality_regression:${passRate.toFixed(2)}`);
+    }
+    const passed = violations.length === 0;
+    this.recordMetrics(passed, totalLatencyMs, violations);
+    return { passed, regressed, passRate, expectedToolCoverage, totalLatencyMs, totalTokens, violations, sanitizedOutputs };
+  }
+  getMonitoringSnapshot() {
+    return {
+      totalEvaluated: this.totalEvaluated,
+      passedRuns: this.passedRuns,
+      blockedRuns: this.blockedRuns,
+      violationCounts: { ...this.violationCounts },
+      averageLatencyMs: this.totalEvaluated === 0 ? 0 : this.cumulativeLatencyMs / this.totalEvaluated
+    };
+  }
+  recordMetrics(passed, latencyMs, violations) {
+    this.totalEvaluated++;
+    this.cumulativeLatencyMs += latencyMs;
+    if (passed) {
+      this.passedRuns++;
+    } else {
+      this.blockedRuns++;
+    }
+    for (const v of violations) {
+      this.violationCounts[v] = (this.violationCounts[v] ?? 0) + 1;
+    }
+  }
+};
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   AISolutionPipeline,
+  AgentGuardrailsEvaluator,
   AutomatedTestScriptEngine,
   BatchRetentionEngine,
   Collection,
@@ -2866,6 +3044,8 @@ var BatchRetentionEngine = class {
   DEFAULT_RUBRIC,
   EventEmitter,
   GCounter,
+  GuardrailAccessDeniedError,
+  GuardrailConfigurationError,
   IndexedDBAdapter,
   LWWMap,
   LWWRegister,

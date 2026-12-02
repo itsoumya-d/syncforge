@@ -653,6 +653,37 @@ console.log(`Partition Key: ${plan.partitionKey}`);
 
 ---
 
+## Production AI Guardrails & Trajectory Evaluator
+
+Validates multi-step AI agent executions before release (`AgentGuardrailsEvaluator`) using fail-closed role tool allowlists, secret/email redaction, latency/step budget checks, expected-tool coverage, regression comparison against a baseline pass rate, and aggregated monitoring metrics.
+
+### Runnable Example
+
+```typescript
+import { AgentGuardrailsEvaluator } from 'syncforge';
+
+const evaluator = new AgentGuardrailsEvaluator({ maxSteps: 5, minPassRate: 0.9, maxRegressionDrop: 0.05 });
+const policy = {
+  allowedToolsByRole: { analyst: ['search_docs', 'summarize'] },
+  blockedKeywords: ['DROP TABLE'],
+  redactEmails: true,
+};
+
+const result = evaluator.evaluateTrajectory(
+  [{ tool: 'search_docs', role: 'analyst', outputText: 'Contact alice@example.com for details.', latencyMs: 120, tokens: 80, succeeded: true }],
+  ['search_docs'],
+  policy,
+  0.92
+);
+console.log(result.passed, result.sanitizedOutputs[0]);
+// true, 'Contact [REDACTED_EMAIL] for details.'
+```
+
+### Guardrail Limits
+- Uses deterministic regex, role allowlists, and step telemetry rules in-memory; semantic LLM-as-judge grading and external IAM directories are not implemented.
+
+---
+
 ## Use it from an agent
 
 Install the skill into Claude Code, Codex, or Cursor from your local clone:
