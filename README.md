@@ -684,6 +684,28 @@ console.log(result.passed, result.sanitizedOutputs[0]);
 
 ---
 
+## Workstream Change & Defect Sync Tracker
+
+Synchronizes feature, enhancement, and defect records (`WorkstreamSyncTracker`) across agile team replicas using monotonic revisions, SDLC transition guards, linked source-control commit/PR metadata, unit-test verification gates, and troubleshooting root-cause logs.
+
+### Runnable Example
+
+```typescript
+import { WorkstreamSyncTracker } from 'syncforge';
+
+const tracker = new WorkstreamSyncTracker();
+tracker.upsertItem({ issueKey: 'ENG-101', title: 'Add batch health check', type: 'ENHANCEMENT', stage: 'BACKLOG', revision: 0, updatedAtMs: 1000, unitTestsPassed: false });
+tracker.transitionStage('ENG-101', 'IN_DEVELOPMENT', { updatedAtMs: 1100 });
+tracker.transitionStage('ENG-101', 'IN_REVIEW', { updatedAtMs: 1200, sourceControl: { branch: 'feat/health', commitSha: 'a1b2c3d' } });
+tracker.transitionStage('ENG-101', 'VERIFIED', { updatedAtMs: 1300, unitTestsPassed: true });
+console.log(tracker.summarizeWorkstream());
+```
+
+### Limits
+- Stores workstream items in memory and delegates durable I/O to the optional `onPersist` callback; bidirectional Jira/GitHub webhooks are not included.
+
+---
+
 ## Use it from an agent
 
 Install the skill into Claude Code, Codex, or Cursor from your local clone:

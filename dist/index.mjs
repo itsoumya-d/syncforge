@@ -2987,6 +2987,165 @@ var AgentGuardrailsEvaluator = class {
     }
   }
 };
+
+// src/workstream-sync.ts
+var VALID_TYPES = /* @__PURE__ */ new Set(["FEATURE", "ENHANCEMENT", "DEFECT"]);
+var VALID_STAGES = /* @__PURE__ */ new Set(["BACKLOG", "IN_DEVELOPMENT", "IN_REVIEW", "VERIFIED", "RELEASED"]);
+var ALLOWED_TRANSITIONS = {
+  BACKLOG: ["IN_DEVELOPMENT"],
+  IN_DEVELOPMENT: ["IN_REVIEW", "BACKLOG"],
+  IN_REVIEW: ["VERIFIED", "IN_DEVELOPMENT"],
+  VERIFIED: ["RELEASED", "IN_DEVELOPMENT"],
+  RELEASED: ["IN_DEVELOPMENT"]
+};
+var COMMIT_SHA_RX = /^[0-9a-f]{7,40}$/i;
+function assertValidRecord(record) {
+  if (!record || typeof record !== "object") {
+    throw new Error("work item must be a non-null object");
+  }
+  if (typeof record.issueKey !== "string" || record.issueKey.trim().length === 0) {
+    throw new Error("issueKey must be a non-empty string");
+  }
+  if (typeof record.title !== "string" || record.title.trim().length === 0 || record.title.length > 200) {
+    throw new Error("title must be a non-empty string up to 200 characters");
+  }
+  if (!VALID_TYPES.has(record.type)) {
+    throw new Error(`unsupported work item type: ${String(record.type)}`);
+  }
+  if (!VALID_STAGES.has(record.stage)) {
+    throw new Error(`unsupported work item stage: ${String(record.stage)}`);
+  }
+  if (!Number.isInteger(record.revision) || record.revision < 0) {
+    throw new Error("revision must be a non-negative integer");
+  }
+  if (!Number.isFinite(record.updatedAtMs) || record.updatedAtMs < 0) {
+    throw new Error("updatedAtMs must be a finite non-negative timestamp");
+  }
+  if (record.sourceControl) {
+    if (!record.sourceControl.branch || record.sourceControl.branch.trim().length === 0) {
+      throw new Error("sourceControl.branch must be a non-empty string");
+    }
+    if (!COMMIT_SHA_RX.test(record.sourceControl.commitSha)) {
+      throw new Error("sourceControl.commitSha must be 7-40 hex characters");
+    }
+  }
+  if (record.diagnostic) {
+    if (!record.diagnostic.rootCause || record.diagnostic.rootCause.trim().length === 0) {
+      throw new Error("diagnostic.rootCause must be a non-empty string");
+    }
+  }
+}
+function isNewerVersion(candidate, current) {
+  if (candidate.revision !== current.revision) {
+    return candidate.revision > current.revision;
+  }
+  return candidate.updatedAtMs > current.updatedAtMs;
+}
+var WorkstreamSyncTracker = class {
+  constructor(options = {}) {
+    this.items = /* @__PURE__ */ new Map();
+    this.onPersist = options.onPersist;
+  }
+  /** Inserts or updates a work item if no newer revision is already stored. */
+  upsertItem(input) {
+    assertValidRecord(input);
+    const key = input.issueKey.trim();
+    const existing = this.items.get(key);
+    if (existing && !isNewerVersion(input, existing)) {
+      return false;
+    }
+    const normalized = {
+      ...input,
+      issueKey: key,
+      title: input.title.trim(),
+      sourceControl: input.sourceControl ? { ...input.sourceControl } : void 0,
+      diagnostic: input.diagnostic ? { ...input.diagnostic } : void 0
+    };
+    if (this.onPersist) {
+      this.onPersist(normalized);
+    }
+    this.items.set(key, normalized);
+    return true;
+  }
+  /** Advances an item through the SDLC workflow after validating quality and trace gates. */
+  transitionStage(issueKey, nextStage, update) {
+    if (!issueKey || issueKey.trim().length === 0) {
+      throw new Error("issueKey must be a non-empty string");
+    }
+    if (!VALID_STAGES.has(nextStage)) {
+      throw new Error(`unsupported work item stage: ${String(nextStage)}`);
+    }
+    const current = this.items.get(issueKey.trim());
+    if (!current) {
+      throw new Error(`unknown work item: ${issueKey}`);
+    }
+    if (!ALLOWED_TRANSITIONS[current.stage].includes(nextStage)) {
+      throw new Error(`invalid stage transition from ${current.stage} to ${nextStage}`);
+    }
+    const nextLink = update.sourceControl ?? current.sourceControl;
+    const nextDiag = update.diagnostic ?? current.diagnostic;
+    const nextTested = update.unitTestsPassed ?? current.unitTestsPassed;
+    if ((nextStage === "IN_REVIEW" || nextStage === "VERIFIED" || nextStage === "RELEASED") && !nextLink) {
+      throw new Error(`sourceControl reference required before entering ${nextStage}`);
+    }
+    if ((nextStage === "VERIFIED" || nextStage === "RELEASED") && !nextTested) {
+      throw new Error(`unitTestsPassed must be true before entering ${nextStage}`);
+    }
+    if (current.type === "DEFECT" && (nextStage === "VERIFIED" || nextStage === "RELEASED") && !nextDiag?.rootCause) {
+      throw new Error("defect resolution requires documented diagnostic.rootCause");
+    }
+    const updated = {
+      ...current,
+      stage: nextStage,
+      revision: current.revision + 1,
+      updatedAtMs: update.updatedAtMs,
+      unitTestsPassed: nextTested,
+      sourceControl: nextLink,
+      diagnostic: nextDiag
+    };
+    assertValidRecord(updated);
+    if (this.onPersist) {
+      this.onPersist(updated);
+    }
+    this.items.set(updated.issueKey, updated);
+    return updated;
+  }
+  /** Deterministically merges remote workstream updates by revision and timestamp. */
+  mergeReplica(remoteItems) {
+    if (!Array.isArray(remoteItems)) {
+      throw new Error("remoteItems must be an array");
+    }
+    let applied = 0;
+    let skippedStale = 0;
+    for (const item of remoteItems) {
+      if (this.upsertItem(item)) {
+        applied++;
+      } else {
+        skippedStale++;
+      }
+    }
+    return { applied, skippedStale };
+  }
+  getItem(issueKey) {
+    return this.items.get(issueKey.trim());
+  }
+  summarizeWorkstream() {
+    let openDefects = 0;
+    let released = 0;
+    const blockedKeys = [];
+    for (const item of this.items.values()) {
+      if (item.stage === "RELEASED") {
+        released++;
+      } else {
+        if (item.type === "DEFECT") openDefects++;
+        if (!item.unitTestsPassed || !item.sourceControl) {
+          blockedKeys.push(item.issueKey);
+        }
+      }
+    }
+    return { total: this.items.size, openDefects, released, blockedKeys: blockedKeys.sort() };
+  }
+};
 export {
   AISolutionPipeline,
   AgentGuardrailsEvaluator,
@@ -3015,6 +3174,7 @@ export {
   TestStepType,
   TransitDispatchGuardrail,
   VectorClock,
+  WorkstreamSyncTracker,
   assertOperation
 };
 //# sourceMappingURL=index.mjs.map
