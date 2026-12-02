@@ -639,4 +639,77 @@ declare class BatchRetentionEngine {
     generateWarehouseQueryPlan(tenantId: string, partitionDate: string): QueryPlanSpec;
 }
 
-export { AISolutionPipeline, type AuditRecord, type AuthorityRole, AutomatedTestScriptEngine, type BatchIngestResult, BatchRetentionEngine, type BatchRetentionEngineOptions, Collection, ContextLimitExceededError, DEFAULT_RUBRIC, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, EventEmitter, type ExecutionResult, type FaultDetail, GCounter, type GeoCoordinate, type GuardrailOptions, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, ModelExecutionError, ORSet, type Operation, type OperationType, PNCounter, type PipelineConfig, PipelineValidationError, type PromptTemplate, Query, type QueryPlanSpec, type RepairLoopResult, type RetentionDecisionAction, type RetentionEvent, type RetentionEventType, type RetentionMetricsResult, type RubricCheck, type RubricConfig, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TransitDispatchEvent, TransitDispatchGuardrail, VectorClock, type VerificationReport, assertOperation };
+/** Raised when guardrail configuration or input arguments are malformed or empty. */
+declare class GuardrailConfigurationError extends Error {
+    constructor(message: string);
+}
+/** Raised when a caller role lacks permission to invoke a requested tool. */
+declare class GuardrailAccessDeniedError extends Error {
+    readonly role: string;
+    readonly tool: string;
+    constructor(role: string, tool: string, message?: string);
+}
+interface RoleAccessPolicy {
+    allowedToolsByRole: Record<string, string[]>;
+    blockedKeywords?: string[];
+    redactEmails?: boolean;
+}
+interface TrajectoryStep {
+    tool: string;
+    role: string;
+    outputText: string;
+    latencyMs: number;
+    tokens: number;
+    succeeded: boolean;
+}
+interface EvaluatorOptions {
+    maxSteps?: number;
+    maxLatencyMs?: number;
+    minPassRate?: number;
+    maxRegressionDrop?: number;
+}
+interface RedactionReport {
+    sanitizedText: string;
+    violations: string[];
+    hasSecrets: boolean;
+}
+interface TrajectoryEvaluationResult {
+    passed: boolean;
+    regressed: boolean;
+    passRate: number;
+    expectedToolCoverage: number;
+    totalLatencyMs: number;
+    totalTokens: number;
+    violations: string[];
+    sanitizedOutputs: string[];
+}
+interface MonitoringSnapshot {
+    totalEvaluated: number;
+    passedRuns: number;
+    blockedRuns: number;
+    violationCounts: Record<string, number>;
+    averageLatencyMs: number;
+}
+/** Evaluates multi-step agent trajectories with role access controls, secret redaction, and regression gating. */
+declare class AgentGuardrailsEvaluator {
+    private readonly maxSteps;
+    private readonly maxLatencyMs;
+    private readonly minPassRate;
+    private readonly maxRegressionDrop;
+    private totalEvaluated;
+    private passedRuns;
+    private blockedRuns;
+    private cumulativeLatencyMs;
+    private readonly violationCounts;
+    constructor(options?: EvaluatorOptions);
+    /** Verifies role permission against a fail-closed tool allowlist. */
+    authorizeToolCall(role: string, toolName: string, policy: RoleAccessPolicy): void;
+    /** Scans agent output for secrets, optional PII emails, and blocked phrases, redacting matches. */
+    inspectAndRedactOutput(text: string, policy: RoleAccessPolicy): RedactionReport;
+    /** Evaluates a full multi-step tool trajectory, checking access policy, budgets, and release regression. */
+    evaluateTrajectory(steps: TrajectoryStep[], expectedTools: string[], policy: RoleAccessPolicy, baselinePassRate?: number): TrajectoryEvaluationResult;
+    getMonitoringSnapshot(): MonitoringSnapshot;
+    private recordMetrics;
+}
+
+export { AISolutionPipeline, AgentGuardrailsEvaluator, type AuditRecord, type AuthorityRole, AutomatedTestScriptEngine, type BatchIngestResult, BatchRetentionEngine, type BatchRetentionEngineOptions, Collection, ContextLimitExceededError, DEFAULT_RUBRIC, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, type EvaluatorOptions, EventEmitter, type ExecutionResult, type FaultDetail, GCounter, type GeoCoordinate, GuardrailAccessDeniedError, GuardrailConfigurationError, type GuardrailOptions, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, ModelExecutionError, type MonitoringSnapshot, ORSet, type Operation, type OperationType, PNCounter, type PipelineConfig, PipelineValidationError, type PromptTemplate, Query, type QueryPlanSpec, type RedactionReport, type RepairLoopResult, type RetentionDecisionAction, type RetentionEvent, type RetentionEventType, type RetentionMetricsResult, type RoleAccessPolicy, type RubricCheck, type RubricConfig, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TrajectoryEvaluationResult, type TrajectoryStep, type TransitDispatchEvent, TransitDispatchGuardrail, VectorClock, type VerificationReport, assertOperation };
