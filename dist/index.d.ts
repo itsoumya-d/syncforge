@@ -712,4 +712,70 @@ declare class AgentGuardrailsEvaluator {
     private recordMetrics;
 }
 
-export { AISolutionPipeline, AgentGuardrailsEvaluator, type AuditRecord, type AuthorityRole, AutomatedTestScriptEngine, type BatchIngestResult, BatchRetentionEngine, type BatchRetentionEngineOptions, Collection, ContextLimitExceededError, DEFAULT_RUBRIC, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, type EvaluatorOptions, EventEmitter, type ExecutionResult, type FaultDetail, GCounter, type GeoCoordinate, GuardrailAccessDeniedError, GuardrailConfigurationError, type GuardrailOptions, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, ModelExecutionError, type MonitoringSnapshot, ORSet, type Operation, type OperationType, PNCounter, type PipelineConfig, PipelineValidationError, type PromptTemplate, Query, type QueryPlanSpec, type RedactionReport, type RepairLoopResult, type RetentionDecisionAction, type RetentionEvent, type RetentionEventType, type RetentionMetricsResult, type RoleAccessPolicy, type RubricCheck, type RubricConfig, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TrajectoryEvaluationResult, type TrajectoryStep, type TransitDispatchEvent, TransitDispatchGuardrail, VectorClock, type VerificationReport, assertOperation };
+/** Category of engineering change tracked across distributed replicas. */
+type WorkItemType = 'FEATURE' | 'ENHANCEMENT' | 'DEFECT';
+/** Supported SDLC workflow states for product development and defect resolution. */
+type WorkItemStage = 'BACKLOG' | 'IN_DEVELOPMENT' | 'IN_REVIEW' | 'VERIFIED' | 'RELEASED';
+/** Linked source control update and issue-tracking metadata for auditability. */
+interface SourceControlLink {
+    branch: string;
+    commitSha: string;
+    prNumber?: number;
+}
+/** Diagnostic entry recorded while troubleshooting defects or regressions. */
+interface DiagnosticEntry {
+    symptom: string;
+    rootCause: string;
+    recordedAtMs: number;
+}
+/** Replicated engineering work item synchronized across agile team nodes. */
+interface WorkItemRecord {
+    issueKey: string;
+    title: string;
+    type: WorkItemType;
+    stage: WorkItemStage;
+    revision: number;
+    updatedAtMs: number;
+    unitTestsPassed: boolean;
+    sourceControl?: SourceControlLink;
+    diagnostic?: DiagnosticEntry;
+}
+interface TransitionUpdate {
+    updatedAtMs: number;
+    unitTestsPassed?: boolean;
+    sourceControl?: SourceControlLink;
+    diagnostic?: DiagnosticEntry;
+}
+interface ReplicaMergeReport {
+    applied: number;
+    skippedStale: number;
+}
+interface WorkstreamSummary {
+    total: number;
+    openDefects: number;
+    released: number;
+    blockedKeys: string[];
+}
+interface WorkstreamTrackerOptions {
+    /** Optional persistence hook invoked before committing state changes. */
+    onPersist?: (record: WorkItemRecord) => void;
+}
+/**
+ * Coordinates documented feature enhancements, defect diagnostics, and SDLC
+ * verification gates across distributed SyncForge replicas.
+ */
+declare class WorkstreamSyncTracker {
+    private readonly items;
+    private readonly onPersist?;
+    constructor(options?: WorkstreamTrackerOptions);
+    /** Inserts or updates a work item if no newer revision is already stored. */
+    upsertItem(input: WorkItemRecord): boolean;
+    /** Advances an item through the SDLC workflow after validating quality and trace gates. */
+    transitionStage(issueKey: string, nextStage: WorkItemStage, update: TransitionUpdate): WorkItemRecord;
+    /** Deterministically merges remote workstream updates by revision and timestamp. */
+    mergeReplica(remoteItems: WorkItemRecord[]): ReplicaMergeReport;
+    getItem(issueKey: string): WorkItemRecord | undefined;
+    summarizeWorkstream(): WorkstreamSummary;
+}
+
+export { AISolutionPipeline, AgentGuardrailsEvaluator, type AuditRecord, type AuthorityRole, AutomatedTestScriptEngine, type BatchIngestResult, BatchRetentionEngine, type BatchRetentionEngineOptions, Collection, ContextLimitExceededError, DEFAULT_RUBRIC, type DiagnosticEntry, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, type EvaluatorOptions, EventEmitter, type ExecutionResult, type FaultDetail, GCounter, type GeoCoordinate, GuardrailAccessDeniedError, GuardrailConfigurationError, type GuardrailOptions, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, ModelExecutionError, type MonitoringSnapshot, ORSet, type Operation, type OperationType, PNCounter, type PipelineConfig, PipelineValidationError, type PromptTemplate, Query, type QueryPlanSpec, type RedactionReport, type RepairLoopResult, type ReplicaMergeReport, type RetentionDecisionAction, type RetentionEvent, type RetentionEventType, type RetentionMetricsResult, type RoleAccessPolicy, type RubricCheck, type RubricConfig, type SourceControlLink, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TrajectoryEvaluationResult, type TrajectoryStep, type TransitDispatchEvent, TransitDispatchGuardrail, type TransitionUpdate, VectorClock, type VerificationReport, type WorkItemRecord, type WorkItemStage, type WorkItemType, type WorkstreamSummary, WorkstreamSyncTracker, type WorkstreamTrackerOptions, assertOperation };
