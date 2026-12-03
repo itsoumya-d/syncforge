@@ -1,0 +1,55 @@
+[
+  {
+    "id": "ord-nz-101",
+    "lines": [
+      { "sku": "degustation-set", "unitPriceCents": 10000, "quantity": 2 }
+    ],
+    "discountCents": 0,
+    "tipCents": 0,
+    "serviceFeeCents": 0,
+    "payments": [
+      { "id": "pay-101", "method": "eftpos", "amountCents": 23000 }
+    ],
+    "refunds": []
+  },
+  {
+    "id": "ord-nz-102",
+    "lines": [
+      { "sku": "flat-white", "unitPriceCents": 550, "quantity": 2 },
+      { "sku": "sourdough-toast", "unitPriceCents": 1400, "quantity": 1 }
+    ],
+    "discountCents": 500,
+    "tipCents": 200,
+    "serviceFeeCents": 0,
+    "payments": [
+      { "id": "pay-102", "method": "cash", "amountCents": 2500 }
+    ],
+    "refunds": []
+  },
+  {
+    "id": "ord-nz-103",
+    "lines": [
+      { "sku": "bento-lunch", "unitPriceCents": 4000, "quantity": 1 }
+    ],
+    "discountCents": 0,
+    "tipCents": 0,
+    "serviceFeeCents": 0,
+    "payments": [
+      { "id": "pay-103", "method": "alipay", "amountCents": 4600 }
+    ],
+    "refunds": [
+      { "id": "ref-103", "paymentId": "pay-103", "amountCents": 600 }
+    ]
+  },
+  {
+    "id": "ord-bad-float",
+    "lines": [
+      { "sku": "bad-item", "unitPriceCents": 19.99, "quantity": 1 }
+    ],
+    "discountCents": 0,
+    "tipCents": 0,
+    "serviceFeeCents": 0,
+    "payments": [],
+    "refunds": []
+  }
+]

@@ -812,6 +812,14 @@ Run: `node --test tests/llm-control-plane-integration.test.mjs` (or `node integr
 
 ---
 
+## Integrating with aimer-pos-settlement
+
+SyncForge stores offline multi-terminal POS orders in CRDT collections and settles tax, processor fees, refunds, and integer-cent day-close ledgers via `aimer-pos-settlement`'s public rule packs (`packs/<country>/rules.json`) or CLI interface before converging across peers.
+Measured on the NZ fixture batch (`node integrations/aimer-pos-settlement/example.mjs`): before this adapter `0/3` POS orders settled across peers; after, `3/3` valid orders match NZ 15% GST (`https://www.ird.govt.nz/gst`) to the exact integer cent (`grossSalesCents: 30100`, `gstCents: 3900`, `netSettlementCents: 29063`, `peerBConverged: true`) while rejecting `1/1` malformed float-cent order.
+Limits: reads exported rule pack JSON or CLI JSON stdout synchronously and stores minor-unit cents (`Number.isInteger`); live Stripe/EFTPOS hardware terminal polling is out of scope.
+
+---
+
 ## 📄 License
 
 **Dual-licensed — choose either:**
