@@ -820,6 +820,14 @@ Limits: reads exported rule pack JSON or CLI JSON stdout synchronously and store
 
 ---
 
+## Integrating with pulsenet
+
+SyncForge ingests anonymized `PulseNetPayload` telemetry batches via [`pulsenet`](https://github.com/itsoumya-d/pulsenet)'s public HTTP/JSON endpoints (`/api/stats`, `/api/collect`), deduplicates and converges valid metrics in CRDT collections across peers while quarantining malformed/duplicate records.
+Run `node integrations/pulsenet/example.mjs` (before: `0/10` fixture payloads synced into SyncForge collections; after: `10/10` handled with `rowsSynced: 6`, `rowsQuarantined: 4`, `duplicateSkipped: 1`, `peerBConverged: true`, `collectorStatus: 202`).
+Limits: syncs aggregated `PulseNetPayload` intervals over synchronous JSON batches and HTTP `/api/stats` + `/api/collect`; streaming WebSocket replication is not covered yet.
+
+---
+
 ## 📄 License
 
 **Dual-licensed — choose either:**
