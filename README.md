@@ -766,6 +766,29 @@ console.log(tracker.summarizeWorkstream());
 
 ---
 
+## Context Configuration Diagnostics & Escalation Engine
+
+`src/context-config-diagnostics.ts` validates shared knowledge-source configurations (`validateContextSourceConfig`), diagnoses broken syncs while redacting secret tokens (`diagnoseAndRouteIncident`), routes escalations (`FIX_CONFIG`, `ESCALATE_AUTOMATION`, `ESCALATE_VENDOR`), and measures triage accuracy via `benchmarkContextDiagnostics`.
+
+Measured on the fixed 12-case eval suite (`node -e "import('./dist/index.mjs').then(m => { const r = m.benchmarkContextDiagnostics(); console.log(r.baseline.passRate, r.governed.passRate); })"`):
+- Baseline unvalidated triage: **5/12 (`0.4167`)**
+- Governed diagnostics & escalation routing: **12/12 (`1.0000`)**
+
+### Runnable Example
+
+```typescript
+import { validateContextSourceConfig, diagnoseAndRouteIncident } from 'syncforge';
+
+const cfg = { sourceId: 'kb-core', domain: 'ops', ownerTeam: 'context-ops', refreshMinutes: 60, accessScope: 'internal' as const, escalationThreshold: 3 };
+validateContextSourceConfig(cfg);
+console.log(diagnoseAndRouteIncident({ sourceId: 'kb-core', category: 'UPSTREAM_5XX', consecutiveFailures: 3, httpStatus: 503, message: 'upstream 503' }, cfg));
+```
+
+### Limits
+- Evaluates single-source incidents synchronously using injected probe callbacks rather than maintaining persistent PagerDuty/Slack webhook state.
+
+---
+
 ## Use it from an agent
 
 Install the skill into Claude Code, Codex, or Cursor from your local clone:

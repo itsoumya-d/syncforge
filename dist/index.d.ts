@@ -881,4 +881,67 @@ declare class WorkstreamSyncTracker {
     summarizeWorkstream(): WorkstreamSummary;
 }
 
-export { AISolutionPipeline, AgentGuardrailsEvaluator, type ApprovalDecision, type ApprovalRequest, type AuditRecord, type AuthorityRole, AutomatedTestScriptEngine, type BatchIngestResult, BatchRetentionEngine, type BatchRetentionEngineOptions, Collection, ContextLimitExceededError, DEFAULT_RUBRIC, type DiagnosticEntry, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, type EvaluatorOptions, EventEmitter, type ExecutionResult, type FaultDetail, GCounter, type GeoCoordinate, GuardrailAccessDeniedError, GuardrailConfigurationError, type GuardrailOptions, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, ModelExecutionError, type MonitoringSnapshot, ORSet, type Operation, type OperationType, PNCounter, type PipelineConfig, PipelineValidationError, type PromptTemplate, Query, type QueryPlanSpec, type ReasoningAction, type ReasoningModelCaller, type ReasoningTurn, ReasoningWorkflowRunner, type RedactionReport, type RepairLoopResult, type ReplicaMergeReport, type RetentionDecisionAction, type RetentionEvent, type RetentionEventType, type RetentionMetricsResult, type RoleAccessPolicy, type RubricCheck, type RubricConfig, type SourceControlLink, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TrajectoryEvaluationResult, type TrajectoryStep, type TransitDispatchEvent, TransitDispatchGuardrail, type TransitionUpdate, VectorClock, type VerificationReport, type WorkItemRecord, type WorkItemStage, type WorkItemType, type WorkflowConfig, WorkflowExecutionError, type WorkflowPolicy, WorkflowPolicyError, type WorkflowRunResult, type WorkflowStepTrace, type WorkflowTool, WorkflowValidationError, type WorkstreamSummary, WorkstreamSyncTracker, type WorkstreamTrackerOptions, assertOperation };
+/**
+ * Shared context infrastructure configuration validation, troubleshooting diagnostics,
+ * escalation routing, and fixed 12-case reliability evaluation.
+ */
+declare class ContextConfigError extends Error {
+    constructor(message: string);
+}
+declare class ContextDependencyError extends Error {
+    constructor(message: string);
+}
+type AccessScope = 'public' | 'internal' | 'restricted';
+type IncidentCategory = 'HEALTHY' | 'STALE_INDEX' | 'SCHEMA_DRIFT' | 'AUTH_EXPIRED' | 'UPSTREAM_5XX';
+type TriageAction = 'HEALTHY' | 'FIX_CONFIG' | 'ESCALATE_AUTOMATION' | 'ESCALATE_VENDOR';
+interface ContextSourceConfig {
+    sourceId: string;
+    domain: string;
+    ownerTeam: string;
+    refreshMinutes: number;
+    accessScope: AccessScope;
+    escalationThreshold?: number;
+}
+interface ContextConfigDiagnostic {
+    valid: boolean;
+    sourceId: string;
+    issues: string[];
+}
+interface ContextIncident {
+    sourceId: string;
+    category: IncidentCategory;
+    consecutiveFailures: number;
+    httpStatus: number;
+    message: string;
+}
+interface TriageDecision {
+    sourceId: string;
+    action: TriageAction;
+    runbookCode: string;
+    summary: string;
+}
+interface ContextEvalCase {
+    caseId: string;
+    incident: ContextIncident;
+    config: ContextSourceConfig;
+    expectedAction: TriageAction;
+}
+interface ContextEvalSummary {
+    total: number;
+    passed: number;
+    passRate: number;
+    outcomes: Array<{
+        caseId: string;
+        passed: boolean;
+        actualAction: TriageAction;
+    }>;
+}
+declare function validateContextSourceConfig(config: ContextSourceConfig): ContextConfigDiagnostic;
+declare function diagnoseAndRouteIncident(incident: ContextIncident, config: ContextSourceConfig, probeHealth?: (sourceId: string) => boolean): TriageDecision;
+declare function evaluateContextTriageSuite(cases: readonly ContextEvalCase[], mode?: 'baseline' | 'governed'): ContextEvalSummary;
+declare function benchmarkContextDiagnostics(): {
+    baseline: ContextEvalSummary;
+    governed: ContextEvalSummary;
+};
+
+export { AISolutionPipeline, type AccessScope, AgentGuardrailsEvaluator, type ApprovalDecision, type ApprovalRequest, type AuditRecord, type AuthorityRole, AutomatedTestScriptEngine, type BatchIngestResult, BatchRetentionEngine, type BatchRetentionEngineOptions, Collection, type ContextConfigDiagnostic, ContextConfigError, ContextDependencyError, type ContextEvalCase, type ContextEvalSummary, type ContextIncident, ContextLimitExceededError, type ContextSourceConfig, DEFAULT_RUBRIC, type DiagnosticEntry, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, type EvaluatorOptions, EventEmitter, type ExecutionResult, type FaultDetail, GCounter, type GeoCoordinate, GuardrailAccessDeniedError, GuardrailConfigurationError, type GuardrailOptions, type IncidentCategory, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, ModelExecutionError, type MonitoringSnapshot, ORSet, type Operation, type OperationType, PNCounter, type PipelineConfig, PipelineValidationError, type PromptTemplate, Query, type QueryPlanSpec, type ReasoningAction, type ReasoningModelCaller, type ReasoningTurn, ReasoningWorkflowRunner, type RedactionReport, type RepairLoopResult, type ReplicaMergeReport, type RetentionDecisionAction, type RetentionEvent, type RetentionEventType, type RetentionMetricsResult, type RoleAccessPolicy, type RubricCheck, type RubricConfig, type SourceControlLink, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TrajectoryEvaluationResult, type TrajectoryStep, type TransitDispatchEvent, TransitDispatchGuardrail, type TransitionUpdate, type TriageAction, type TriageDecision, VectorClock, type VerificationReport, type WorkItemRecord, type WorkItemStage, type WorkItemType, type WorkflowConfig, WorkflowExecutionError, type WorkflowPolicy, WorkflowPolicyError, type WorkflowRunResult, type WorkflowStepTrace, type WorkflowTool, WorkflowValidationError, type WorkstreamSummary, WorkstreamSyncTracker, type WorkstreamTrackerOptions, assertOperation, benchmarkContextDiagnostics, diagnoseAndRouteIncident, evaluateContextTriageSuite, validateContextSourceConfig };
