@@ -1,0 +1,14 @@
+[
+  {
+    "id": "sync-task-1",
+    "prompt": "Summarize offline-first sync queue telemetry",
+    "modelAlias": "smart",
+    "status": "pending"
+  },
+  {
+    "id": "sync-task-2",
+    "prompt": "Classify mobile crash event priority",
+    "modelAlias": "fast",
+    "status": "pending"
+  }
+]

@@ -721,6 +721,14 @@ First prompt to give your agent:
 
 ---
 
+## Integrating with llm-control-plane
+
+SyncForge queues offline AI prompt tasks in CRDT collections and delegates provider routing, PII redaction, and cost tracking to `llm-control-plane` via its public CLI interface, then replicates the resulting audit trail across peers. Executed prompt dispatch + CRDT peer convergence passes `4 / 4` tasks across two peers (`0 / 4` before adapter).
+
+Run: `node --test tests/llm-control-plane-integration.test.mjs` (or `node integrations/llm-control-plane/example.mjs --control-plane-dir ../llm-control-plane`).
+
+---
+
 ## 📄 License
 
 **Dual-licensed — choose either:**
