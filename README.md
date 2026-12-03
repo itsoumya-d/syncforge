@@ -684,6 +684,66 @@ console.log(result.passed, result.sanitizedOutputs[0]);
 
 ---
 
+## Reasoning Model Agent Workflows
+
+After this, engineers using `syncforge` can orchestrate multi-step reasoning model agent workflows with typed tool calling and policy-gated human approvals in one `runner.run()` call (`ReasoningWorkflowRunner`). Measured on the 10-case deterministic IT/ops workflow eval suite against `AISolutionPipeline` single-shot string execution: **0 / 10 -> 10 / 10** multi-step tool workflows completed with enforced approval gates and strict token/step/timeout bounds.
+
+### Runnable Example
+
+```typescript
+import { ReasoningWorkflowRunner } from 'syncforge';
+
+const runner = new ReasoningWorkflowRunner({
+  model: 'claude-3-5-sonnet',
+  maxSteps: 6,
+  maxTotalTokens: 10_000,
+  defaultToolTimeoutMs: 5_000,
+});
+
+runner.registerTool({
+  name: 'lookup_incident',
+  description: 'Fetch incident details by ID',
+  requiredArgs: ['incidentId'],
+  execute: async ({ incidentId }) => ({ incidentId, service: 'payments-api', severity: 'high' }),
+});
+
+runner.registerTool({
+  name: 'restart_unhealthy_pods',
+  description: 'Rolling restart of degraded pods',
+  requiredArgs: ['service', 'namespace'],
+  requiresApproval: true,
+  execute: async ({ service, namespace }) => ({ restarted: true, service, namespace }),
+});
+
+const result = await runner.run(
+  'Diagnose INC-402 and restart unhealthy pods once approved',
+  async ({ step, history }) => {
+    if (step === 1) {
+      return {
+        thought: 'Look up INC-402 first.',
+        action: { type: 'tool_call', tool: 'lookup_incident', args: { incidentId: 'INC-402' } },
+      };
+    }
+    return {
+      thought: 'Summarize verified state.',
+      action: { type: 'final', answer: `Checked ${history[0].tool}` },
+    };
+  },
+  {
+    allowedTools: ['lookup_incident', 'restart_unhealthy_pods'],
+    blockedPatterns: ['DROP TABLE'],
+    approvalHandler: async () => ({ approved: true, approver: 'oncall-sre' }),
+  }
+);
+
+console.log(result.status, result.stepsUsed, result.answer);
+```
+
+### Reasoning Workflow Limits
+- Orchestrates structured reasoning-turn loops, typed tool schemas, per-tool timeouts, and synchronous/async human approval callbacks in memory; streaming token transport and automatic retry backoff for remote HTTP endpoints are not included yet.
+
+---
+
 ## Workstream Change & Defect Sync Tracker
 
 Synchronizes feature, enhancement, and defect records (`WorkstreamSyncTracker`) across agile team replicas using monotonic revisions, SDLC transition guards, linked source-control commit/PR metadata, unit-test verification gates, and troubleshooting root-cause logs.

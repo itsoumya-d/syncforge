@@ -712,6 +712,109 @@ declare class AgentGuardrailsEvaluator {
     private recordMetrics;
 }
 
+/** Raised when workflow configuration, registered tools, or turn payloads are invalid. */
+declare class WorkflowValidationError extends Error {
+    constructor(message: string);
+}
+/** Raised when a tool invocation violates the allowlist, blocked pattern, or approval policy. */
+declare class WorkflowPolicyError extends Error {
+    constructor(message: string);
+}
+/** Raised when an upstream model call, tool execution, or budget bound fails at runtime. */
+declare class WorkflowExecutionError extends Error {
+    constructor(message: string);
+}
+type ReasoningAction = {
+    type: 'tool_call';
+    tool: string;
+    args: Record<string, unknown>;
+    reason?: string;
+} | {
+    type: 'final';
+    answer: string;
+    confidence?: number;
+};
+interface ReasoningTurn {
+    thought: string;
+    action: ReasoningAction;
+    tokens?: {
+        prompt: number;
+        completion: number;
+    };
+}
+interface WorkflowTool {
+    name: string;
+    description: string;
+    requiredArgs: string[];
+    requiresApproval?: boolean;
+    timeoutMs?: number;
+    execute: (args: Record<string, unknown>) => Promise<unknown> | unknown;
+}
+interface ApprovalRequest {
+    step: number;
+    tool: string;
+    args: Record<string, unknown>;
+    thought: string;
+}
+interface ApprovalDecision {
+    approved: boolean;
+    approver?: string;
+    reason?: string;
+}
+interface WorkflowPolicy {
+    allowedTools: string[];
+    blockedPatterns?: string[];
+    approvalHandler?: (request: ApprovalRequest) => Promise<ApprovalDecision> | ApprovalDecision;
+}
+interface WorkflowConfig {
+    model: string;
+    maxSteps?: number;
+    maxTotalTokens?: number;
+    defaultToolTimeoutMs?: number;
+}
+interface WorkflowStepTrace {
+    step: number;
+    thought: string;
+    actionType: 'tool_call' | 'final';
+    tool?: string;
+    args?: Record<string, unknown>;
+    approvalStatus?: 'not_required' | 'approved' | 'denied' | 'awaiting_approval';
+    approver?: string;
+    toolResult?: unknown;
+    durationMs: number;
+}
+interface WorkflowRunResult {
+    status: 'completed' | 'awaiting_approval' | 'denied';
+    model: string;
+    goal: string;
+    answer: string;
+    stepsUsed: number;
+    totalTokens: number;
+    traces: WorkflowStepTrace[];
+}
+type ReasoningModelCaller = (input: {
+    goal: string;
+    model: string;
+    step: number;
+    history: ReadonlyArray<WorkflowStepTrace>;
+}) => Promise<ReasoningTurn | string> | ReasoningTurn | string;
+/** Orchestrates bounded reasoning-model workflows with typed tool calls and approval policies. */
+declare class ReasoningWorkflowRunner {
+    private readonly model;
+    private readonly maxSteps;
+    private readonly maxTotalTokens;
+    private readonly defaultToolTimeoutMs;
+    private readonly tools;
+    constructor(config: WorkflowConfig);
+    /** Registers a typed enterprise tool for controlled workflow invocation. */
+    registerTool(tool: WorkflowTool): void;
+    /** Runs a multi-step reasoning workflow until completion, policy pause, or bounded limit. */
+    run(goal: string, modelCaller: ReasoningModelCaller, policy: WorkflowPolicy): Promise<WorkflowRunResult>;
+    private invokeModelTurn;
+    private validateToolCall;
+    private executeToolWithTimeout;
+}
+
 /** Category of engineering change tracked across distributed replicas. */
 type WorkItemType = 'FEATURE' | 'ENHANCEMENT' | 'DEFECT';
 /** Supported SDLC workflow states for product development and defect resolution. */
@@ -778,4 +881,4 @@ declare class WorkstreamSyncTracker {
     summarizeWorkstream(): WorkstreamSummary;
 }
 
-export { AISolutionPipeline, AgentGuardrailsEvaluator, type AuditRecord, type AuthorityRole, AutomatedTestScriptEngine, type BatchIngestResult, BatchRetentionEngine, type BatchRetentionEngineOptions, Collection, ContextLimitExceededError, DEFAULT_RUBRIC, type DiagnosticEntry, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, type EvaluatorOptions, EventEmitter, type ExecutionResult, type FaultDetail, GCounter, type GeoCoordinate, GuardrailAccessDeniedError, GuardrailConfigurationError, type GuardrailOptions, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, ModelExecutionError, type MonitoringSnapshot, ORSet, type Operation, type OperationType, PNCounter, type PipelineConfig, PipelineValidationError, type PromptTemplate, Query, type QueryPlanSpec, type RedactionReport, type RepairLoopResult, type ReplicaMergeReport, type RetentionDecisionAction, type RetentionEvent, type RetentionEventType, type RetentionMetricsResult, type RoleAccessPolicy, type RubricCheck, type RubricConfig, type SourceControlLink, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TrajectoryEvaluationResult, type TrajectoryStep, type TransitDispatchEvent, TransitDispatchGuardrail, type TransitionUpdate, VectorClock, type VerificationReport, type WorkItemRecord, type WorkItemStage, type WorkItemType, type WorkstreamSummary, WorkstreamSyncTracker, type WorkstreamTrackerOptions, assertOperation };
+export { AISolutionPipeline, AgentGuardrailsEvaluator, type ApprovalDecision, type ApprovalRequest, type AuditRecord, type AuthorityRole, AutomatedTestScriptEngine, type BatchIngestResult, BatchRetentionEngine, type BatchRetentionEngineOptions, Collection, ContextLimitExceededError, DEFAULT_RUBRIC, type DiagnosticEntry, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, type EvaluatorOptions, EventEmitter, type ExecutionResult, type FaultDetail, GCounter, type GeoCoordinate, GuardrailAccessDeniedError, GuardrailConfigurationError, type GuardrailOptions, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, ModelExecutionError, type MonitoringSnapshot, ORSet, type Operation, type OperationType, PNCounter, type PipelineConfig, PipelineValidationError, type PromptTemplate, Query, type QueryPlanSpec, type ReasoningAction, type ReasoningModelCaller, type ReasoningTurn, ReasoningWorkflowRunner, type RedactionReport, type RepairLoopResult, type ReplicaMergeReport, type RetentionDecisionAction, type RetentionEvent, type RetentionEventType, type RetentionMetricsResult, type RoleAccessPolicy, type RubricCheck, type RubricConfig, type SourceControlLink, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TrajectoryEvaluationResult, type TrajectoryStep, type TransitDispatchEvent, TransitDispatchGuardrail, type TransitionUpdate, VectorClock, type VerificationReport, type WorkItemRecord, type WorkItemStage, type WorkItemType, type WorkflowConfig, WorkflowExecutionError, type WorkflowPolicy, WorkflowPolicyError, type WorkflowRunResult, type WorkflowStepTrace, type WorkflowTool, WorkflowValidationError, type WorkstreamSummary, WorkstreamSyncTracker, type WorkstreamTrackerOptions, assertOperation };

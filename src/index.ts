@@ -21,4 +21,5 @@ export * from './verify-repair';
 export * from './ai-pipeline';
 export * from './batch-retention-engine';
 export * from './agent-guardrails-evaluator';
+export * from './reasoning-workflow';
 export * from './workstream-sync';
