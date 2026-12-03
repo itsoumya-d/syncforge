@@ -23,3 +23,4 @@ export * from './batch-retention-engine';
 export * from './agent-guardrails-evaluator';
 export * from './reasoning-workflow';
 export * from './workstream-sync';
+export * from './context-config-diagnostics';
