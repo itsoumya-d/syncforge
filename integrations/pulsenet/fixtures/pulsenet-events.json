@@ -1,0 +1,85 @@
+[
+  {
+    "appId": "edge-agents",
+    "period": {"start": 1700000000, "end": 1700003600},
+    "pageViews": {"/chat": 120, "/evals": 42},
+    "events": {"agent_run": 85, "tool_call": 210},
+    "sessions": {"count": 90, "avgDurationSec": 142.5, "bounceRate": 0.12},
+    "timing": {"/chat": {"p50": 48, "p95": 115, "p99": 210}},
+    "referrers": {"direct": 60},
+    "devices": {"desktop": 70, "mobile": 20},
+    "noiseLevel": 0.05
+  },
+  {
+    "appId": "edge-agents",
+    "period": {"start": 1700003600, "end": 1700007200},
+    "pageViews": {"/chat": 150, "/evals": 61},
+    "events": {"agent_run": 110, "tool_call": 280},
+    "sessions": {"count": 112, "avgDurationSec": 158.0, "bounceRate": 0.10},
+    "timing": {"/chat": {"p50": 44, "p95": 109, "p99": 195}},
+    "referrers": {"direct": 78},
+    "devices": {"desktop": 85, "mobile": 27},
+    "noiseLevel": 0.05
+  },
+  {
+    "appId": "edge-agents",
+    "period": {"start": 1700003600, "end": 1700007200},
+    "pageViews": {"/chat": 150},
+    "events": {"agent_run": 110},
+    "sessions": {"count": 112, "avgDurationSec": 158.0, "bounceRate": 0.10},
+    "noiseLevel": 0.05
+  },
+  {
+    "appId": "rag-console",
+    "period": {"start": 1700000000, "end": 1700003600},
+    "pageViews": {"/docs": 88, "/search": 195},
+    "events": {"vector_hit": 180, "cite_verified": 165},
+    "sessions": {"count": 74, "avgDurationSec": 190.2, "bounceRate": 0.08},
+    "noiseLevel": 0.04
+  },
+  {
+    "appId": "rag-console",
+    "period": {"start": 1700003600, "end": 1700007200},
+    "pageViews": {"/docs": 102, "/search": 230},
+    "events": {"vector_hit": 212, "cite_verified": 198},
+    "sessions": {"count": 88, "avgDurationSec": 201.0, "bounceRate": 0.07},
+    "noiseLevel": 0.04
+  },
+  {
+    "appId": "edge-agents",
+    "period": {"start": 1700007200, "end": 1700010800},
+    "pageViews": {"/chat": 175, "/evals": 70},
+    "events": {"agent_run": 130, "tool_call": 310},
+    "sessions": {"count": 124, "avgDurationSec": 164.0, "bounceRate": 0.09},
+    "noiseLevel": 0.05
+  },
+  {
+    "appId": "rag-console",
+    "period": {"start": 1700007200, "end": 1700010800},
+    "pageViews": {"/docs": 95, "/search": 215},
+    "events": {"vector_hit": 190, "cite_verified": 184},
+    "sessions": {"count": 82, "avgDurationSec": 195.5, "bounceRate": 0.08},
+    "noiseLevel": 0.04
+  },
+  {
+    "appId": "",
+    "period": {"start": 1700000000, "end": 1700003600},
+    "pageViews": {},
+    "events": {},
+    "sessions": {"count": 10, "avgDurationSec": 10, "bounceRate": 0}
+  },
+  {
+    "appId": "bad-window",
+    "period": {"start": 1700007200, "end": 1700003600},
+    "pageViews": {},
+    "events": {},
+    "sessions": {"count": 10, "avgDurationSec": 10, "bounceRate": 0}
+  },
+  {
+    "appId": "neg-metric",
+    "period": {"start": 1700000000, "end": 1700003600},
+    "pageViews": {"/": -3},
+    "events": {},
+    "sessions": {"count": 5, "avgDurationSec": 10, "bounceRate": 0}
+  }
+]
