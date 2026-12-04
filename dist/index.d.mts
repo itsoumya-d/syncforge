@@ -944,4 +944,52 @@ declare function benchmarkContextDiagnostics(): {
     governed: ContextEvalSummary;
 };
 
-export { AISolutionPipeline, type AccessScope, AgentGuardrailsEvaluator, type ApprovalDecision, type ApprovalRequest, type AuditRecord, type AuthorityRole, AutomatedTestScriptEngine, type BatchIngestResult, BatchRetentionEngine, type BatchRetentionEngineOptions, Collection, type ContextConfigDiagnostic, ContextConfigError, ContextDependencyError, type ContextEvalCase, type ContextEvalSummary, type ContextIncident, ContextLimitExceededError, type ContextSourceConfig, DEFAULT_RUBRIC, type DiagnosticEntry, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, type EvaluatorOptions, EventEmitter, type ExecutionResult, type FaultDetail, GCounter, type GeoCoordinate, GuardrailAccessDeniedError, GuardrailConfigurationError, type GuardrailOptions, type IncidentCategory, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, ModelExecutionError, type MonitoringSnapshot, ORSet, type Operation, type OperationType, PNCounter, type PipelineConfig, PipelineValidationError, type PromptTemplate, Query, type QueryPlanSpec, type ReasoningAction, type ReasoningModelCaller, type ReasoningTurn, ReasoningWorkflowRunner, type RedactionReport, type RepairLoopResult, type ReplicaMergeReport, type RetentionDecisionAction, type RetentionEvent, type RetentionEventType, type RetentionMetricsResult, type RoleAccessPolicy, type RubricCheck, type RubricConfig, type SourceControlLink, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TrajectoryEvaluationResult, type TrajectoryStep, type TransitDispatchEvent, TransitDispatchGuardrail, type TransitionUpdate, type TriageAction, type TriageDecision, VectorClock, type VerificationReport, type WorkItemRecord, type WorkItemStage, type WorkItemType, type WorkflowConfig, WorkflowExecutionError, type WorkflowPolicy, WorkflowPolicyError, type WorkflowRunResult, type WorkflowStepTrace, type WorkflowTool, WorkflowValidationError, type WorkstreamSummary, WorkstreamSyncTracker, type WorkstreamTrackerOptions, assertOperation, benchmarkContextDiagnostics, diagnoseAndRouteIncident, evaluateContextTriageSuite, validateContextSourceConfig };
+type AutomationTriggerKind = 'webhook' | 'schedule' | 'mcp_tool' | 'mailhook';
+interface AutomationStep {
+    id: string;
+    tool: string;
+    dependsOn?: string[];
+    maxRetries?: number;
+    timeoutMs?: number;
+}
+interface AutomationWorkflow {
+    workflowId: string;
+    idempotencyKey: string;
+    trigger: AutomationTriggerKind;
+    steps: AutomationStep[];
+}
+interface StepTrace {
+    stepId: string;
+    tool: string;
+    attempts: number;
+    durationMs: number;
+    status: 'succeeded' | 'deduplicated';
+}
+interface AutomationRunResult {
+    workflowId: string;
+    idempotencyKey: string;
+    executionOrder: string[];
+    stepsExecuted: number;
+    sideEffectCalls: number;
+    traces: StepTrace[];
+    outputs: Record<string, unknown>;
+}
+type StepRunner = (step: AutomationStep, priorOutputs: Record<string, unknown>) => Promise<unknown>;
+/** Raised when an automation workflow definition or idempotency key is empty, cyclic, or invalid. */
+declare class AutomationValidationError extends Error {
+    constructor(message: string);
+}
+/** Raised when a downstream tool step exceeds its timeout or retry budget during durable execution. */
+declare class AutomationExecutionError extends Error {
+    readonly stepId: string;
+    readonly attempts: number;
+    readonly cause?: unknown;
+    constructor(stepId: string, attempts: number, message: string, cause?: unknown);
+}
+/**
+ * Executes an automation workflow DAG in dependency order with bounded retries,
+ * per-step timeout bounds, and optional idempotent deduplication across replays.
+ */
+declare function executeDurableAutomation(workflow: AutomationWorkflow, runner: StepRunner, idempotencyStore?: Map<string, AutomationRunResult>): Promise<AutomationRunResult>;
+
+export { AISolutionPipeline, type AccessScope, AgentGuardrailsEvaluator, type ApprovalDecision, type ApprovalRequest, type AuditRecord, type AuthorityRole, AutomatedTestScriptEngine, AutomationExecutionError, type AutomationRunResult, type AutomationStep, type AutomationTriggerKind, AutomationValidationError, type AutomationWorkflow, type BatchIngestResult, BatchRetentionEngine, type BatchRetentionEngineOptions, Collection, type ContextConfigDiagnostic, ContextConfigError, ContextDependencyError, type ContextEvalCase, type ContextEvalSummary, type ContextIncident, ContextLimitExceededError, type ContextSourceConfig, DEFAULT_RUBRIC, type DiagnosticEntry, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, type EvaluatorOptions, EventEmitter, type ExecutionResult, type FaultDetail, GCounter, type GeoCoordinate, GuardrailAccessDeniedError, GuardrailConfigurationError, type GuardrailOptions, type IncidentCategory, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, ModelExecutionError, type MonitoringSnapshot, ORSet, type Operation, type OperationType, PNCounter, type PipelineConfig, PipelineValidationError, type PromptTemplate, Query, type QueryPlanSpec, type ReasoningAction, type ReasoningModelCaller, type ReasoningTurn, ReasoningWorkflowRunner, type RedactionReport, type RepairLoopResult, type ReplicaMergeReport, type RetentionDecisionAction, type RetentionEvent, type RetentionEventType, type RetentionMetricsResult, type RoleAccessPolicy, type RubricCheck, type RubricConfig, type SourceControlLink, type StepRunner, type StepTrace, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TrajectoryEvaluationResult, type TrajectoryStep, type TransitDispatchEvent, TransitDispatchGuardrail, type TransitionUpdate, type TriageAction, type TriageDecision, VectorClock, type VerificationReport, type WorkItemRecord, type WorkItemStage, type WorkItemType, type WorkflowConfig, WorkflowExecutionError, type WorkflowPolicy, WorkflowPolicyError, type WorkflowRunResult, type WorkflowStepTrace, type WorkflowTool, WorkflowValidationError, type WorkstreamSummary, WorkstreamSyncTracker, type WorkstreamTrackerOptions, assertOperation, benchmarkContextDiagnostics, diagnoseAndRouteIncident, evaluateContextTriageSuite, executeDurableAutomation, validateContextSourceConfig };
