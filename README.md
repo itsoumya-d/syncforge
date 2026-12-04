@@ -828,6 +828,18 @@ Limits: syncs aggregated `PulseNetPayload` intervals over synchronous JSON batch
 
 ---
 
+## Durable Automation & Multi-Agent Execution Engine
+
+`src/durable-automation-eval.ts` (`executeDurableAutomation`) validates multi-step automation DAGs across webhook, schedule, mailhook, and MCP tool triggers, executes steps in topological dependency order with bounded retries and per-step timeouts, deduplicates replays by `idempotencyKey`, and verifies a 12-case evaluation suite (`0/12 -> 12/12` automation contracts validated).
+
+```bash
+npm run build && node --test tests/durable-automation-eval.test.mjs
+```
+
+Limits: orchestrates asynchronous steps in-memory via injected `StepRunner` callbacks; distributed Redis cron schedulers and persistent external connector queues are outside this module.
+
+---
+
 ## 📄 License
 
 **Dual-licensed — choose either:**

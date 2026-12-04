@@ -23,6 +23,8 @@ __export(index_exports, {
   AISolutionPipeline: () => AISolutionPipeline,
   AgentGuardrailsEvaluator: () => AgentGuardrailsEvaluator,
   AutomatedTestScriptEngine: () => AutomatedTestScriptEngine,
+  AutomationExecutionError: () => AutomationExecutionError,
+  AutomationValidationError: () => AutomationValidationError,
   BatchRetentionEngine: () => BatchRetentionEngine,
   Collection: () => Collection,
   ContextConfigError: () => ContextConfigError,
@@ -58,6 +60,7 @@ __export(index_exports, {
   benchmarkContextDiagnostics: () => benchmarkContextDiagnostics,
   diagnoseAndRouteIncident: () => diagnoseAndRouteIncident,
   evaluateContextTriageSuite: () => evaluateContextTriageSuite,
+  executeDurableAutomation: () => executeDurableAutomation,
   validateContextSourceConfig: () => validateContextSourceConfig
 });
 module.exports = __toCommonJS(index_exports);
@@ -3579,11 +3582,145 @@ function benchmarkContextDiagnostics() {
   ];
   return { baseline: evaluateContextTriageSuite(cases, "baseline"), governed: evaluateContextTriageSuite(cases, "governed") };
 }
+
+// src/durable-automation-eval.ts
+var AutomationValidationError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "AutomationValidationError";
+  }
+};
+var AutomationExecutionError = class extends Error {
+  constructor(stepId, attempts, message, cause) {
+    super(`Step '${stepId}' failed after ${attempts} attempt(s): ${message}`);
+    this.name = "AutomationExecutionError";
+    this.stepId = stepId;
+    this.attempts = attempts;
+    this.cause = cause;
+  }
+};
+var VALID_TRIGGERS = /* @__PURE__ */ new Set(["webhook", "schedule", "mcp_tool", "mailhook"]);
+function topologicalOrder(steps) {
+  const byId = /* @__PURE__ */ new Map();
+  for (const s of steps) {
+    if (!s || typeof s.id !== "string" || !s.id.trim() || typeof s.tool !== "string" || !s.tool.trim()) {
+      throw new AutomationValidationError("Each automation step requires non-empty id and tool.");
+    }
+    if (byId.has(s.id)) throw new AutomationValidationError(`Duplicate step id '${s.id}'.`);
+    if (s.maxRetries !== void 0 && (!Number.isInteger(s.maxRetries) || s.maxRetries < 0)) {
+      throw new AutomationValidationError(`Step '${s.id}' maxRetries must be a non-negative integer.`);
+    }
+    if (s.timeoutMs !== void 0 && (!Number.isFinite(s.timeoutMs) || s.timeoutMs <= 0)) {
+      throw new AutomationValidationError(`Step '${s.id}' timeoutMs must be a positive finite number.`);
+    }
+    byId.set(s.id, s);
+  }
+  const ordered = [];
+  const state = /* @__PURE__ */ new Map();
+  const visit = (step) => {
+    const cur = state.get(step.id);
+    if (cur === "done") return;
+    if (cur === "visiting") throw new AutomationValidationError(`Cycle detected at step '${step.id}'.`);
+    state.set(step.id, "visiting");
+    for (const depId of step.dependsOn ?? []) {
+      const dep = byId.get(depId);
+      if (!dep) throw new AutomationValidationError(`Step '${step.id}' references unknown dependency '${depId}'.`);
+      visit(dep);
+    }
+    state.set(step.id, "done");
+    ordered.push(step);
+  };
+  for (const step of steps) visit(step);
+  return ordered;
+}
+async function runWithTimeout(promise, timeoutMs, stepId) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`timeout after ${timeoutMs}ms at '${stepId}'`)), timeoutMs);
+      })
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+async function executeDurableAutomation(workflow, runner, idempotencyStore) {
+  if (!workflow || typeof workflow !== "object") {
+    throw new AutomationValidationError("Workflow payload must be an object.");
+  }
+  if (!workflow.workflowId?.trim() || !workflow.idempotencyKey?.trim()) {
+    throw new AutomationValidationError("workflowId and idempotencyKey must be non-empty strings.");
+  }
+  if (!VALID_TRIGGERS.has(workflow.trigger)) {
+    throw new AutomationValidationError(`Unsupported trigger '${String(workflow.trigger)}'.`);
+  }
+  if (!Array.isArray(workflow.steps) || workflow.steps.length === 0) {
+    throw new AutomationValidationError("Workflow steps must be a non-empty array.");
+  }
+  if (typeof runner !== "function") {
+    throw new AutomationValidationError("A step runner callback function is required.");
+  }
+  const ordered = topologicalOrder(workflow.steps);
+  const existing = idempotencyStore?.get(workflow.idempotencyKey);
+  if (existing) {
+    return {
+      ...existing,
+      sideEffectCalls: 0,
+      traces: existing.traces.map((t) => ({ ...t, status: "deduplicated" }))
+    };
+  }
+  const outputs = {};
+  const traces = [];
+  let sideEffectCalls = 0;
+  for (const step of ordered) {
+    const maxAttempts = 1 + (step.maxRetries ?? 1);
+    const timeoutMs = step.timeoutMs ?? 2e3;
+    const t0 = Date.now();
+    let lastError;
+    let succeeded = false;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        sideEffectCalls += 1;
+        outputs[step.id] = await runWithTimeout(Promise.resolve(runner(step, { ...outputs })), timeoutMs, step.id);
+        traces.push({
+          stepId: step.id,
+          tool: step.tool,
+          attempts: attempt,
+          durationMs: Date.now() - t0,
+          status: "succeeded"
+        });
+        succeeded = true;
+        break;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    if (!succeeded) {
+      const msg = lastError instanceof Error ? lastError.message : String(lastError);
+      throw new AutomationExecutionError(step.id, maxAttempts, msg, lastError);
+    }
+  }
+  const result = {
+    workflowId: workflow.workflowId.trim(),
+    idempotencyKey: workflow.idempotencyKey.trim(),
+    executionOrder: ordered.map((s) => s.id),
+    stepsExecuted: ordered.length,
+    sideEffectCalls,
+    traces,
+    outputs
+  };
+  idempotencyStore?.set(result.idempotencyKey, result);
+  return result;
+}
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   AISolutionPipeline,
   AgentGuardrailsEvaluator,
   AutomatedTestScriptEngine,
+  AutomationExecutionError,
+  AutomationValidationError,
   BatchRetentionEngine,
   Collection,
   ContextConfigError,
@@ -3619,6 +3756,7 @@ function benchmarkContextDiagnostics() {
   benchmarkContextDiagnostics,
   diagnoseAndRouteIncident,
   evaluateContextTriageSuite,
+  executeDurableAutomation,
   validateContextSourceConfig
 });
 //# sourceMappingURL=index.js.map
