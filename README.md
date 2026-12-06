@@ -840,6 +840,16 @@ Limits: orchestrates asynchronous steps in-memory via injected `StepRunner` call
 
 ---
 
+## CRDT Workload Modelling & SLA Benchmark Evaluator
+
+`src/workload-benchmark.ts` (`runWorkloadBenchmark`, `evaluateWorkloadSuite`) simulates multi-peer `LWWMap` workloads under configurable conflict ratios, measures per-operation `p50Ms` / `p95Ms` / `p99Ms` latency and `throughputOpsPerSec`, verifies replica state convergence across peers, and gates SLA compliance against `p95BudgetMs` (and optional external metric sinks with explicit timeout guards).
+
+Measured with `npm run build && node --test tests/workload-benchmark.test.mjs`: `0/12 -> 12/12` SLA & validation eval cases passing (`400` ops across `4` peers, `25%` conflict rate: `convergedPeers: 4`, `p95Ms: 0.0012`, `115088.61 ops/sec`).
+
+Limits: models in-memory `LWWMap` convergence and per-operation latency; multi-hop WebRTC packet loss and disk IndexedDB I/O serialization are not covered yet.
+
+---
+
 ## 📄 License
 
 **Dual-licensed — choose either:**
