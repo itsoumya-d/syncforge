@@ -992,4 +992,48 @@ declare class AutomationExecutionError extends Error {
  */
 declare function executeDurableAutomation(workflow: AutomationWorkflow, runner: StepRunner, idempotencyStore?: Map<string, AutomationRunResult>): Promise<AutomationRunResult>;
 
-export { AISolutionPipeline, type AccessScope, AgentGuardrailsEvaluator, type ApprovalDecision, type ApprovalRequest, type AuditRecord, type AuthorityRole, AutomatedTestScriptEngine, AutomationExecutionError, type AutomationRunResult, type AutomationStep, type AutomationTriggerKind, AutomationValidationError, type AutomationWorkflow, type BatchIngestResult, BatchRetentionEngine, type BatchRetentionEngineOptions, Collection, type ContextConfigDiagnostic, ContextConfigError, ContextDependencyError, type ContextEvalCase, type ContextEvalSummary, type ContextIncident, ContextLimitExceededError, type ContextSourceConfig, DEFAULT_RUBRIC, type DiagnosticEntry, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, type EvaluatorOptions, EventEmitter, type ExecutionResult, type FaultDetail, GCounter, type GeoCoordinate, GuardrailAccessDeniedError, GuardrailConfigurationError, type GuardrailOptions, type IncidentCategory, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, ModelExecutionError, type MonitoringSnapshot, ORSet, type Operation, type OperationType, PNCounter, type PipelineConfig, PipelineValidationError, type PromptTemplate, Query, type QueryPlanSpec, type ReasoningAction, type ReasoningModelCaller, type ReasoningTurn, ReasoningWorkflowRunner, type RedactionReport, type RepairLoopResult, type ReplicaMergeReport, type RetentionDecisionAction, type RetentionEvent, type RetentionEventType, type RetentionMetricsResult, type RoleAccessPolicy, type RubricCheck, type RubricConfig, type SourceControlLink, type StepRunner, type StepTrace, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TrajectoryEvaluationResult, type TrajectoryStep, type TransitDispatchEvent, TransitDispatchGuardrail, type TransitionUpdate, type TriageAction, type TriageDecision, VectorClock, type VerificationReport, type WorkItemRecord, type WorkItemStage, type WorkItemType, type WorkflowConfig, WorkflowExecutionError, type WorkflowPolicy, WorkflowPolicyError, type WorkflowRunResult, type WorkflowStepTrace, type WorkflowTool, WorkflowValidationError, type WorkstreamSummary, WorkstreamSyncTracker, type WorkstreamTrackerOptions, assertOperation, benchmarkContextDiagnostics, diagnoseAndRouteIncident, evaluateContextTriageSuite, executeDurableAutomation, validateContextSourceConfig };
+interface WorkloadProfile {
+    name: string;
+    peerCount: number;
+    opsCount: number;
+    conflictRate: number;
+    p95BudgetMs: number;
+    timeoutMs?: number;
+}
+interface WorkloadReport {
+    name: string;
+    opsExecuted: number;
+    convergedPeers: number;
+    finalKeyCount: number;
+    converged: boolean;
+    p50Ms: number;
+    p95Ms: number;
+    p99Ms: number;
+    throughputOpsPerSec: number;
+    slaPassed: boolean;
+    violations: string[];
+}
+interface WorkloadEvalCase {
+    id: string;
+    expectSla: boolean;
+    profile: WorkloadProfile;
+}
+type MetricSink = (report: WorkloadReport) => Promise<{
+    ok: boolean;
+}>;
+/** Raised when a workload profile specifies invalid peer counts, ops, or SLA rates. */
+declare class WorkloadValidationError extends Error {
+    constructor(message: string);
+}
+/** Raised when an external metric sink times out or returns a rejected acknowledgement. */
+declare class WorkloadSinkError extends Error {
+    constructor(message: string);
+}
+declare function runWorkloadBenchmark(profile: WorkloadProfile, metricSink?: MetricSink): Promise<WorkloadReport>;
+declare function evaluateWorkloadSuite(cases: WorkloadEvalCase[]): Promise<{
+    baselineScore: number;
+    integratedScore: number;
+    total: number;
+}>;
+
+export { AISolutionPipeline, type AccessScope, AgentGuardrailsEvaluator, type ApprovalDecision, type ApprovalRequest, type AuditRecord, type AuthorityRole, AutomatedTestScriptEngine, AutomationExecutionError, type AutomationRunResult, type AutomationStep, type AutomationTriggerKind, AutomationValidationError, type AutomationWorkflow, type BatchIngestResult, BatchRetentionEngine, type BatchRetentionEngineOptions, Collection, type ContextConfigDiagnostic, ContextConfigError, ContextDependencyError, type ContextEvalCase, type ContextEvalSummary, type ContextIncident, ContextLimitExceededError, type ContextSourceConfig, DEFAULT_RUBRIC, type DiagnosticEntry, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, type EvaluatorOptions, EventEmitter, type ExecutionResult, type FaultDetail, GCounter, type GeoCoordinate, GuardrailAccessDeniedError, GuardrailConfigurationError, type GuardrailOptions, type IncidentCategory, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, type MetricSink, ModelExecutionError, type MonitoringSnapshot, ORSet, type Operation, type OperationType, PNCounter, type PipelineConfig, PipelineValidationError, type PromptTemplate, Query, type QueryPlanSpec, type ReasoningAction, type ReasoningModelCaller, type ReasoningTurn, ReasoningWorkflowRunner, type RedactionReport, type RepairLoopResult, type ReplicaMergeReport, type RetentionDecisionAction, type RetentionEvent, type RetentionEventType, type RetentionMetricsResult, type RoleAccessPolicy, type RubricCheck, type RubricConfig, type SourceControlLink, type StepRunner, type StepTrace, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TrajectoryEvaluationResult, type TrajectoryStep, type TransitDispatchEvent, TransitDispatchGuardrail, type TransitionUpdate, type TriageAction, type TriageDecision, VectorClock, type VerificationReport, type WorkItemRecord, type WorkItemStage, type WorkItemType, type WorkflowConfig, WorkflowExecutionError, type WorkflowPolicy, WorkflowPolicyError, type WorkflowRunResult, type WorkflowStepTrace, type WorkflowTool, WorkflowValidationError, type WorkloadEvalCase, type WorkloadProfile, type WorkloadReport, WorkloadSinkError, WorkloadValidationError, type WorkstreamSummary, WorkstreamSyncTracker, type WorkstreamTrackerOptions, assertOperation, benchmarkContextDiagnostics, diagnoseAndRouteIncident, evaluateContextTriageSuite, evaluateWorkloadSuite, executeDurableAutomation, runWorkloadBenchmark, validateContextSourceConfig };
