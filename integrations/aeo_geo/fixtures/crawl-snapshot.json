@@ -1,0 +1,82 @@
+[
+  {
+    "docId": "page-1",
+    "url": "https://docs.example.org/compliance/retention-policy",
+    "title": "Workspace Overview",
+    "markdown": "Telemetry event logs and audit manifests must be retained for 7 years with immutable SHA-256 checksums.",
+    "metadata": { "source": "aeo_geo", "country": "de", "checkedOn": "2026-12-06" },
+    "watchEntry": { "sha256": "a1b2c3d4e5f601", "status": "ok", "checkedOn": "2026-12-06" }
+  },
+  {
+    "docId": "page-2",
+    "url": "https://docs.example.org/ops/schema-migration",
+    "title": "Platform Notes",
+    "markdown": "Zero-downtime PostgreSQL partition migrations validate foreign-key constraints before cutover.",
+    "metadata": { "source": "aeo_geo", "country": "nl", "checkedOn": "2026-12-06" },
+    "watchEntry": { "sha256": "a1b2c3d4e5f602", "status": "ok", "checkedOn": "2026-12-06" }
+  },
+  {
+    "docId": "page-3",
+    "url": "https://docs.example.org/security/webhook-hmac",
+    "title": "Developer Reference",
+    "markdown": "Inbound webhook deliveries verify X-Signature-256 HMAC digests with a 300 second replay window.",
+    "metadata": { "source": "aeo_geo", "country": "gb", "checkedOn": "2026-12-06" },
+    "watchEntry": { "sha256": "a1b2c3d4e5f603", "status": "ok", "checkedOn": "2026-12-06" }
+  },
+  {
+    "docId": "page-4",
+    "url": "https://docs.example.org/sync/conflict-resolution",
+    "title": "Architecture Summary",
+    "markdown": "Offline clients converge using Hybrid Logical Clock timestamps and deterministic LWW-Map merges.",
+    "metadata": { "source": "aeo_geo", "country": "us", "checkedOn": "2026-12-06" },
+    "watchEntry": { "sha256": "a1b2c3d4e5f604", "status": "ok", "checkedOn": "2026-12-06" }
+  },
+  {
+    "docId": "page-5",
+    "url": "https://docs.example.org/geo/crawler-rate-limit",
+    "title": "Ingestion Guide",
+    "markdown": "Scheduled site crawls enforce exponential backoff and robots.txt crawl-delay directives per host.",
+    "metadata": { "source": "aeo_geo", "country": "sg", "checkedOn": "2026-12-06" },
+    "watchEntry": { "sha256": "a1b2c3d4e5f605", "status": "ok", "checkedOn": "2026-12-06" }
+  },
+  {
+    "docId": "page-6",
+    "url": "https://docs.example.org/billing/idempotent-charge",
+    "title": "Ledger Handbook",
+    "markdown": "Payment retries carry an Idempotency-Key header so duplicate settlement entries never post.",
+    "metadata": { "source": "aeo_geo", "country": "gb", "checkedOn": "2026-12-06" },
+    "watchEntry": { "sha256": "a1b2c3d4e5f606", "status": "ok", "checkedOn": "2026-12-06" }
+  },
+  {
+    "docId": "page-7",
+    "url": "https://docs.example.org/watch/stale-warnings",
+    "title": "Freshness Alerts",
+    "markdown": "Upstream digest drift triggers staleSourceWarnings and preserves the previous verified rule snapshot.",
+    "metadata": { "source": "aeo_geo", "country": "de", "checkedOn": "2026-12-06" },
+    "watchEntry": { "sha256": "a1b2c3d4e5f607", "status": "ok", "checkedOn": "2026-12-06" }
+  },
+  {
+    "docId": "page-8",
+    "url": "https://docs.example.org/ai/grounding-eval",
+    "title": "Evaluation Manual",
+    "markdown": "Citation harnesses require exact evidenceHash digests and threshold gates before release sign-off.",
+    "metadata": { "source": "aeo_geo", "country": "us", "checkedOn": "2026-12-06" },
+    "watchEntry": { "sha256": "a1b2c3d4e5f608", "status": "ok", "checkedOn": "2026-12-06" }
+  },
+  {
+    "docId": "page-9",
+    "url": "https://docs.example.org/privacy/pii-redaction",
+    "title": "Handling Standards",
+    "markdown": "Outbound diagnostic bundles scrub tax numbers and personal tokens before writing JSON artifacts.",
+    "metadata": { "source": "aeo_geo", "country": "nl", "checkedOn": "2026-12-06" },
+    "watchEntry": { "sha256": "a1b2c3d4e5f609", "status": "ok", "checkedOn": "2026-12-06" }
+  },
+  {
+    "docId": "page-10",
+    "url": "https://docs.example.org/ops/canary-rollback",
+    "title": "Release Checklist",
+    "markdown": "Error-rate spikes above 2 percent roll back canary shards automatically within 60 seconds.",
+    "metadata": { "source": "aeo_geo", "country": "sg", "checkedOn": "2026-12-06" },
+    "watchEntry": { "sha256": "a1b2c3d4e5f610", "status": "ok", "checkedOn": "2026-12-06" }
+  }
+]
