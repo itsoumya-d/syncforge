@@ -26,3 +26,4 @@ export * from './workstream-sync';
 export * from './context-config-diagnostics';
 export * from './durable-automation-eval';
 export * from './workload-benchmark';
+export * from './frame-budget-sync';

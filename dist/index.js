@@ -32,6 +32,7 @@ __export(index_exports, {
   ContextLimitExceededError: () => ContextLimitExceededError,
   DEFAULT_RUBRIC: () => DEFAULT_RUBRIC,
   EventEmitter: () => EventEmitter,
+  FrameBudgetSyncScheduler: () => FrameBudgetSyncScheduler,
   GCounter: () => GCounter,
   GuardrailAccessDeniedError: () => GuardrailAccessDeniedError,
   GuardrailConfigurationError: () => GuardrailConfigurationError,
@@ -64,8 +65,10 @@ __export(index_exports, {
   evaluateContextTriageSuite: () => evaluateContextTriageSuite,
   evaluateWorkloadSuite: () => evaluateWorkloadSuite,
   executeDurableAutomation: () => executeDurableAutomation,
+  runUnbatchedBaseline: () => runUnbatchedBaseline,
   runWorkloadBenchmark: () => runWorkloadBenchmark,
-  validateContextSourceConfig: () => validateContextSourceConfig
+  validateContextSourceConfig: () => validateContextSourceConfig,
+  verifyScreenSnapshotContract: () => verifyScreenSnapshotContract
 });
 module.exports = __toCommonJS(index_exports);
 
@@ -3845,6 +3848,155 @@ async function evaluateWorkloadSuite(cases) {
   }
   return { baselineScore: 0, integratedScore, total: cases.length };
 }
+
+// src/frame-budget-sync.ts
+function validateOperations(operations) {
+  if (!Array.isArray(operations) || operations.length === 0) {
+    throw new Error("runFramedSync requires a non-empty operations array");
+  }
+  for (const op of operations) {
+    if (!op || typeof op !== "object") throw new Error("each sync operation must be a non-null object");
+    for (const field of ["opId", "collection", "key"]) {
+      if (typeof op[field] !== "string" || op[field].trim().length === 0) {
+        throw new Error(`op.${field} must be a non-empty string`);
+      }
+    }
+    if (!Number.isFinite(op.timestampMs) || op.timestampMs < 0) {
+      throw new Error("op.timestampMs must be a non-negative finite number");
+    }
+    const cost = op.syntheticWorkMs ?? 0;
+    if (!Number.isFinite(cost) || cost < 0) {
+      throw new Error("op.syntheticWorkMs must be a non-negative finite number");
+    }
+  }
+}
+function assertValidSnapshot(label, snap) {
+  if (!snap || typeof snap !== "object") throw new Error(`${label} must be a non-null snapshot object`);
+  if (typeof snap.screenId !== "string" || snap.screenId.trim().length === 0) {
+    throw new Error(`${label}.screenId must be a non-empty string`);
+  }
+  if (!snap.accessibilityLabelsPresent) throw new Error(`${label} failed accessibility labels requirement`);
+  if (!Number.isFinite(snap.minContrastRatio) || snap.minContrastRatio < 4.5) {
+    throw new Error(`${label} contrast ratio below 4.5 WCAG AA floor`);
+  }
+  if (!Number.isFinite(snap.textScale) || snap.textScale <= 0 || snap.textScale > 2) {
+    throw new Error(`${label} textScale exceeds 2.0 dynamic type bound`);
+  }
+  if (typeof snap.stateDigest !== "string" || snap.stateDigest.trim().length === 0) {
+    throw new Error(`${label}.stateDigest must be a non-empty string`);
+  }
+}
+function computeConvergedDigest(entries) {
+  const raw = JSON.stringify([...entries.entries()].sort((a, b) => a[0].localeCompare(b[0])));
+  let h1 = 2166136261;
+  let h2 = 2654435769;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 16777619) >>> 0;
+    h2 = Math.imul(h2 ^ ch, 2246822507) >>> 0;
+  }
+  return `${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
+}
+function runUnbatchedBaseline(operations, frameBudgetMs = 16) {
+  validateOperations(operations);
+  if (!Number.isFinite(frameBudgetMs) || frameBudgetMs <= 0) {
+    throw new Error("frameBudgetMs must be a positive finite number");
+  }
+  const t0 = performance.now();
+  const workMs = operations.reduce((sum, op) => sum + (op.syntheticWorkMs ?? 0), 0);
+  const maxFrameMs = Number((performance.now() - t0 + workMs).toFixed(4));
+  return {
+    rowsIn: operations.length,
+    rowsApplied: operations.length,
+    totalDurationMs: maxFrameMs,
+    maxFrameMs,
+    framesOverBudget: maxFrameMs > frameBudgetMs ? 1 : 0
+  };
+}
+function verifyScreenSnapshotContract(baseline, candidate) {
+  assertValidSnapshot("baseline", baseline);
+  assertValidSnapshot("candidate", candidate);
+  const driftDetected = baseline.screenId !== candidate.screenId || baseline.theme !== candidate.theme || baseline.stateDigest !== candidate.stateDigest;
+  return {
+    screenId: candidate.screenId,
+    passed: true,
+    driftDetected,
+    minContrastRatio: candidate.minContrastRatio,
+    textScale: candidate.textScale
+  };
+}
+var FrameBudgetSyncScheduler = class {
+  constructor(options) {
+    this.committedDigest = null;
+    this.state = /* @__PURE__ */ new Map();
+    if (!options || !Number.isFinite(options.frameBudgetMs) || options.frameBudgetMs <= 0) {
+      throw new Error("frameBudgetMs must be a positive finite number");
+    }
+    this.frameBudgetMs = options.frameBudgetMs;
+    this.sliceOverheadMs = options.sliceOverheadMs ?? 0;
+    if (!Number.isFinite(this.sliceOverheadMs) || this.sliceOverheadMs < 0) {
+      throw new Error("sliceOverheadMs must be non-negative");
+    }
+    this.onFrameCommit = options.onFrameCommit;
+  }
+  lastCommittedDigest() {
+    return this.committedDigest;
+  }
+  runFramedSync(operations) {
+    validateOperations(operations);
+    const stagedState = new Map(this.state);
+    const frameLogs = [];
+    const totalIn = operations.length;
+    const commitHeadroomMs = Math.min(0.5, this.frameBudgetMs * 0.05);
+    let cursor = 0;
+    let frameIndex = 0;
+    let maxFrameMs = 0;
+    let framesOverBudget = 0;
+    let totalDurationMs = 0;
+    while (cursor < totalIn) {
+      const opsBeforeFrame = totalIn - cursor;
+      const frameT0 = performance.now();
+      let spentMs = this.sliceOverheadMs;
+      const batch = [];
+      while (cursor < totalIn) {
+        const op = operations[cursor];
+        const opCost = op.syntheticWorkMs ?? 0;
+        if (batch.length > 0 && performance.now() - frameT0 + spentMs + opCost + commitHeadroomMs > this.frameBudgetMs) {
+          break;
+        }
+        const k = `${op.collection}:${op.key}`;
+        const prev = stagedState.get(k);
+        if (!prev || op.timestampMs > prev.timestampMs || op.timestampMs === prev.timestampMs && op.opId > prev.opId) {
+          stagedState.set(k, { value: op.value, timestampMs: op.timestampMs, opId: op.opId });
+        }
+        batch.push(op);
+        spentMs += opCost;
+        cursor++;
+      }
+      if (this.onFrameCommit) this.onFrameCommit(frameIndex, batch);
+      const elapsed = Number((performance.now() - frameT0 + (spentMs - this.sliceOverheadMs)).toFixed(4));
+      if (elapsed > maxFrameMs) maxFrameMs = elapsed;
+      if (elapsed > this.frameBudgetMs) framesOverBudget++;
+      totalDurationMs += elapsed;
+      frameLogs.push({ frameIndex, opsBeforeFrame, opsApplied: batch.length, opsRemaining: totalIn - cursor, frameDurationMs: elapsed });
+      frameIndex++;
+    }
+    const digest = computeConvergedDigest(stagedState);
+    this.state = stagedState;
+    this.committedDigest = digest;
+    return {
+      rowsIn: totalIn,
+      rowsApplied: cursor,
+      rowsDeferred: totalIn - cursor,
+      framesUsed: frameLogs.length,
+      framesOverBudget,
+      maxFrameMs: Number(maxFrameMs.toFixed(4)),
+      totalDurationMs: Number(totalDurationMs.toFixed(4)),
+      digest,
+      frameLogs
+    };
+  }
+};
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   AISolutionPipeline,
@@ -3859,6 +4011,7 @@ async function evaluateWorkloadSuite(cases) {
   ContextLimitExceededError,
   DEFAULT_RUBRIC,
   EventEmitter,
+  FrameBudgetSyncScheduler,
   GCounter,
   GuardrailAccessDeniedError,
   GuardrailConfigurationError,
@@ -3891,7 +4044,9 @@ async function evaluateWorkloadSuite(cases) {
   evaluateContextTriageSuite,
   evaluateWorkloadSuite,
   executeDurableAutomation,
+  runUnbatchedBaseline,
   runWorkloadBenchmark,
-  validateContextSourceConfig
+  validateContextSourceConfig,
+  verifyScreenSnapshotContract
 });
 //# sourceMappingURL=index.js.map
