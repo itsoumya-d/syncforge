@@ -850,6 +850,16 @@ Limits: models in-memory `LWWMap` convergence and per-operation latency; multi-h
 
 ---
 
+## Combined with aeo_geo
+
+`integrations/aeo_geo/` pairs [aeo_geo](https://github.com/itsoumya-d/aeo_geo) (`POST /api/crawl-site` & `watch/latest.json`) with SyncForge CRDT collections so teams can sync crawled page markdown and regulatory watch digests offline across peers (`peerA -> peerB`) and run one-command 10-query retrieval checks.
+
+Measured with `node integrations/aeo_geo/example.mjs` (`1` command, no external server setup): `synced: 10`, `peerBConverged: true`, `baselineRecallAtK: 0` / `baselineMrr: 0` (title-only) -> **`syncedRecallAtK: 1` / `syncedMrr: 1`** across 10 judged queries (`6/6` tests passing in `tests/aeo-geo-integration.test.mjs`).
+
+Limits: replicates `aeo_documents` and `aeo_watch_snapshots` via JSON snapshots and HTTP `/api/crawl-site` calls; live Supabase row persistence inside `aeo_geo` remains external.
+
+---
+
 ## 📄 License
 
 **Dual-licensed — choose either:**

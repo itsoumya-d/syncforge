@@ -1,0 +1,12 @@
+[
+  { "id": "q1", "query": "immutable sha-256 checksums", "expectedDocIds": ["page-1"] },
+  { "id": "q2", "query": "postgresql partition migrations", "expectedDocIds": ["page-2"] },
+  { "id": "q3", "query": "hmac digests replay window", "expectedDocIds": ["page-3"] },
+  { "id": "q4", "query": "hybrid logical clock lww-map", "expectedDocIds": ["page-4"] },
+  { "id": "q5", "query": "exponential backoff crawl-delay", "expectedDocIds": ["page-5"] },
+  { "id": "q6", "query": "idempotency-key duplicate settlement", "expectedDocIds": ["page-6"] },
+  { "id": "q7", "query": "stalesourcewarnings verified snapshot", "expectedDocIds": ["page-7"] },
+  { "id": "q8", "query": "evidencehash digests release", "expectedDocIds": ["page-8"] },
+  { "id": "q9", "query": "scrub tax numbers tokens", "expectedDocIds": ["page-9"] },
+  { "id": "q10", "query": "canary shards rollback seconds", "expectedDocIds": ["page-10"] }
+]
