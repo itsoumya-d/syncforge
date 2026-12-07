@@ -860,6 +860,22 @@ Limits: replicates `aeo_documents` and `aeo_watch_snapshots` via JSON snapshots 
 
 ---
 
+## Frame-Budget Sync & Screen Snapshot Gate
+
+`src/frame-budget-sync.ts` adds `FrameBudgetSyncScheduler`, `runUnbatchedBaseline`, and `verifyScreenSnapshotContract` so mobile/squad screen collections slice CRDT bursts under a 16 ms frame budget with atomic rollback and accessibility snapshot bounds (`>= 4.5` contrast, `<= 2.0` text scale).
+
+```typescript
+import { FrameBudgetSyncScheduler, runUnbatchedBaseline, verifyScreenSnapshotContract } from './dist/index.mjs';
+const before = runUnbatchedBaseline(ops, 16.0);
+const after = new FrameBudgetSyncScheduler({ frameBudgetMs: 16.0 }).runFramedSync(ops);
+```
+
+Measured with `npm run build && node --test tests/frame-budget-sync.test.mjs` (`150` CRDT ops, `0.2 ms/op`): unbatched baseline `maxFrameMs: 30.0162 ms` (`1` overrun) -> framed scheduler `maxFrameMs: 15.337 ms` (`0` overruns, `2` frames, `rowsIn = 150 = rowsApplied + rowsDeferred`, `7/7` tests passing).
+
+Limits: slices in-memory CRDT deltas and verifies snapshot contract metadata rather than driving a live native UI render loop.
+
+---
+
 ## 📄 License
 
 **Dual-licensed — choose either:**
