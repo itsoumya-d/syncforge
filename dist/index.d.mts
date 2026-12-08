@@ -1108,4 +1108,97 @@ declare class FrameBudgetSyncScheduler {
     runFramedSync(operations: SyncOperation[]): FramedSyncReport;
 }
 
-export { AISolutionPipeline, type AccessScope, AgentGuardrailsEvaluator, type ApprovalDecision, type ApprovalRequest, type AuditRecord, type AuthorityRole, AutomatedTestScriptEngine, AutomationExecutionError, type AutomationRunResult, type AutomationStep, type AutomationTriggerKind, AutomationValidationError, type AutomationWorkflow, type BatchIngestResult, BatchRetentionEngine, type BatchRetentionEngineOptions, Collection, type ContextConfigDiagnostic, ContextConfigError, ContextDependencyError, type ContextEvalCase, type ContextEvalSummary, type ContextIncident, ContextLimitExceededError, type ContextSourceConfig, DEFAULT_RUBRIC, type DiagnosticEntry, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, type EvaluatorOptions, EventEmitter, type ExecutionResult, type FaultDetail, type FrameBudgetSchedulerOptions, FrameBudgetSyncScheduler, type FrameHopLog, type FramedSyncReport, GCounter, type GeoCoordinate, GuardrailAccessDeniedError, GuardrailConfigurationError, type GuardrailOptions, type IncidentCategory, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, type MetricSink, ModelExecutionError, type MonitoringSnapshot, ORSet, type Operation, type OperationType, PNCounter, type PipelineConfig, PipelineValidationError, type PromptTemplate, Query, type QueryPlanSpec, type ReasoningAction, type ReasoningModelCaller, type ReasoningTurn, ReasoningWorkflowRunner, type RedactionReport, type RepairLoopResult, type ReplicaMergeReport, type RetentionDecisionAction, type RetentionEvent, type RetentionEventType, type RetentionMetricsResult, type RoleAccessPolicy, type RubricCheck, type RubricConfig, type ScreenSnapshotSpec, type SnapshotVerificationResult, type SourceControlLink, type StepRunner, type StepTrace, type StorageAdapter, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type SyncOperation, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TrajectoryEvaluationResult, type TrajectoryStep, type TransitDispatchEvent, TransitDispatchGuardrail, type TransitionUpdate, type TriageAction, type TriageDecision, type UnbatchedBaselineReport, VectorClock, type VerificationReport, type WorkItemRecord, type WorkItemStage, type WorkItemType, type WorkflowConfig, WorkflowExecutionError, type WorkflowPolicy, WorkflowPolicyError, type WorkflowRunResult, type WorkflowStepTrace, type WorkflowTool, WorkflowValidationError, type WorkloadEvalCase, type WorkloadProfile, type WorkloadReport, WorkloadSinkError, WorkloadValidationError, type WorkstreamSummary, WorkstreamSyncTracker, type WorkstreamTrackerOptions, assertOperation, benchmarkContextDiagnostics, diagnoseAndRouteIncident, evaluateContextTriageSuite, evaluateWorkloadSuite, executeDurableAutomation, runUnbatchedBaseline, runWorkloadBenchmark, validateContextSourceConfig, verifyScreenSnapshotContract };
+declare class HarnessValidationError extends Error {
+    constructor(message: string);
+}
+declare class HarnessAccessDeniedError extends Error {
+    constructor(message: string);
+}
+declare class HarnessDependencyError extends Error {
+    constructor(message: string);
+}
+interface MemoryWriteInput {
+    id: string;
+    orgId: string;
+    teamId: string;
+    officeId: string;
+    content: string;
+    ttlMs: number;
+}
+interface StoredMemoryRecord extends MemoryWriteInput {
+    writtenAtMs: number;
+    expiresAtMs: number;
+}
+interface MemoryScopeQuery {
+    orgId: string;
+    teamId: string;
+    officeId: string;
+}
+interface HarnessAccessPolicy {
+    allowedModelsByRole: Record<string, string[]>;
+    allowedTeamsByRole: Record<string, string[]>;
+}
+interface HarnessTurnRequest {
+    traceId: string;
+    actorId: string;
+    actorRole: string;
+    orgId: string;
+    teamId: string;
+    officeId: string;
+    modelId: string;
+    prompt: string;
+    timeoutMs: number;
+    nowMs?: number;
+}
+interface ModelGatewayResponse {
+    text: string;
+    promptTokens: number;
+    completionTokens: number;
+}
+type ModelGateway = (modelId: string, prompt: string, scopedContext: string[]) => Promise<ModelGatewayResponse>;
+interface AgentCallSpan {
+    traceId: string;
+    actorRole: string;
+    orgId: string;
+    teamId: string;
+    officeId: string;
+    modelId: string;
+    latencyMs: number;
+    promptTokens: number;
+    completionTokens: number;
+    memoryHits: string[];
+    status: 'OK' | 'DENIED' | 'TIMEOUT' | 'ERROR';
+    outputDigestHex: string;
+    errorMessage?: string;
+}
+interface HarnessTurnResult {
+    status: 'OK';
+    outputText: string;
+    trace: AgentCallSpan;
+}
+/** CRDT-backed organisational shared memory store with org/team/office scoping and TTL expiry. */
+declare class ScopedSharedMemoryStore {
+    readonly peerId: string;
+    private readonly crdt;
+    constructor(peerId: string);
+    writeMemory(entry: MemoryWriteInput, nowMs?: number): StoredMemoryRecord;
+    queryMemory(scope: MemoryScopeQuery, queryText: string, nowMs?: number): StoredMemoryRecord[];
+    syncFrom(other: ScopedSharedMemoryStore): void;
+    size(): number;
+}
+/** Core agent runtime with IAM scope gating, call timeout containment, and structured call tracing. */
+declare class AgentHarnessRuntime {
+    private readonly spans;
+    private recordSpan;
+    getTraces(traceId: string): AgentCallSpan[];
+    executeTurn(req: HarnessTurnRequest, memory: ScopedSharedMemoryStore, gateway: ModelGateway, policy: HarnessAccessPolicy): Promise<HarnessTurnResult>;
+}
+declare function evaluateHarnessSuite(policy: HarnessAccessPolicy): Promise<{
+    totalCases: number;
+    baselinePassed: number;
+    guardedPassed: number;
+    baselineRate: number;
+    guardedRate: number;
+}>;
+
+export { AISolutionPipeline, type AccessScope, type AgentCallSpan, AgentGuardrailsEvaluator, AgentHarnessRuntime, type ApprovalDecision, type ApprovalRequest, type AuditRecord, type AuthorityRole, AutomatedTestScriptEngine, AutomationExecutionError, type AutomationRunResult, type AutomationStep, type AutomationTriggerKind, AutomationValidationError, type AutomationWorkflow, type BatchIngestResult, BatchRetentionEngine, type BatchRetentionEngineOptions, Collection, type ContextConfigDiagnostic, ContextConfigError, ContextDependencyError, type ContextEvalCase, type ContextEvalSummary, type ContextIncident, ContextLimitExceededError, type ContextSourceConfig, DEFAULT_RUBRIC, type DiagnosticEntry, type DispatchActionType, type DispatchSeverity, type DispatchValidationResult, type DispatchValidationStatus, type Document, type EvaluatorOptions, EventEmitter, type ExecutionResult, type FaultDetail, type FrameBudgetSchedulerOptions, FrameBudgetSyncScheduler, type FrameHopLog, type FramedSyncReport, GCounter, type GeoCoordinate, GuardrailAccessDeniedError, GuardrailConfigurationError, type GuardrailOptions, HarnessAccessDeniedError, type HarnessAccessPolicy, HarnessDependencyError, type HarnessTurnRequest, type HarnessTurnResult, HarnessValidationError, type IncidentCategory, IndexedDBAdapter, LWWMap, LWWRegister, type LedgerEntry, MemoryAdapter, type MemoryScopeQuery, type MemoryWriteInput, type MetricSink, ModelExecutionError, type ModelGateway, type ModelGatewayResponse, type MonitoringSnapshot, ORSet, type Operation, type OperationType, PNCounter, type PipelineConfig, PipelineValidationError, type PromptTemplate, Query, type QueryPlanSpec, type ReasoningAction, type ReasoningModelCaller, type ReasoningTurn, ReasoningWorkflowRunner, type RedactionReport, type RepairLoopResult, type ReplicaMergeReport, type RetentionDecisionAction, type RetentionEvent, type RetentionEventType, type RetentionMetricsResult, type RoleAccessPolicy, type RubricCheck, type RubricConfig, ScopedSharedMemoryStore, type ScreenSnapshotSpec, type SnapshotVerificationResult, type SourceControlLink, type StepRunner, type StepTrace, type StorageAdapter, type StoredMemoryRecord, SyncForge, type SyncForgeOptions, SyncForgeRepairEngine, SyncForgeVerifier, SyncManager, type SyncOperation, type TestStep, type TestStepResult, TestStepType, type TestSuite, type TestSuiteReport, type TrajectoryEvaluationResult, type TrajectoryStep, type TransitDispatchEvent, TransitDispatchGuardrail, type TransitionUpdate, type TriageAction, type TriageDecision, type UnbatchedBaselineReport, VectorClock, type VerificationReport, type WorkItemRecord, type WorkItemStage, type WorkItemType, type WorkflowConfig, WorkflowExecutionError, type WorkflowPolicy, WorkflowPolicyError, type WorkflowRunResult, type WorkflowStepTrace, type WorkflowTool, WorkflowValidationError, type WorkloadEvalCase, type WorkloadProfile, type WorkloadReport, WorkloadSinkError, WorkloadValidationError, type WorkstreamSummary, WorkstreamSyncTracker, type WorkstreamTrackerOptions, assertOperation, benchmarkContextDiagnostics, diagnoseAndRouteIncident, evaluateContextTriageSuite, evaluateHarnessSuite, evaluateWorkloadSuite, executeDurableAutomation, runUnbatchedBaseline, runWorkloadBenchmark, validateContextSourceConfig, verifyScreenSnapshotContract };
