@@ -876,6 +876,24 @@ Limits: slices in-memory CRDT deltas and verifies snapshot contract metadata rat
 
 ---
 
+## Core AI Harness, Call Tracing & Scoped Shared Memory
+
+`src/agent-harness-trace.ts` (`AgentHarnessRuntime`, `ScopedSharedMemoryStore`, `evaluateHarnessSuite`) pairs SyncForge CRDT replication (`LWWMap`) with organisational memory scoping (`orgId`, `teamId`, `officeId` + millisecond TTL freshness filtering), role-based model/team IAM checks (`HarnessAccessDeniedError`), timeout containment (`HarnessDependencyError`), and per-call trace spans (`AgentCallSpan`).
+
+```typescript
+import { AgentHarnessRuntime, ScopedSharedMemoryStore, evaluateHarnessSuite } from './dist/index.mjs';
+const store = new ScopedSharedMemoryStore('peer-sg');
+store.writeMemory({ id: 'm1', orgId: 'o1', teamId: 'ops', officeId: 'sg', content: 'port sla 120m', ttlMs: 60000 });
+const rt = new AgentHarnessRuntime();
+const res = await rt.executeTurn({ traceId: 't1', actorId: 'u1', actorRole: 'operator', orgId: 'o1', teamId: 'ops', officeId: 'sg', modelId: 'gpt-4o-mini', prompt: 'sla', timeoutMs: 200 }, store, async (_m, _p, ctx) => ({ text: ctx.join('|'), promptTokens: 10, completionTokens: 5 }), { allowedModelsByRole: { operator: ['gpt-4o-mini'] }, allowedTeamsByRole: { operator: ['ops'] } });
+```
+
+Measured with `npm run build && node --test tests/agent-harness-trace.test.mjs` and `evaluateHarnessSuite`: unguarded baseline `4 / 12` (`0.3333`) -> guarded harness `12 / 12` (`1.0`, `6 / 6` tests in `tests/agent-harness-trace.test.mjs`, `245 / 245` total suite green).
+
+Limits: ranks scoped in-memory CRDT records by token overlap + recency via injected `ModelGateway` callbacks rather than calling external OpenAI/Anthropic APIs or vector DBs directly.
+
+---
+
 ## 📄 License
 
 **Dual-licensed — choose either:**
