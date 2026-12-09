@@ -894,6 +894,14 @@ Limits: ranks scoped in-memory CRDT records by token overlap + recency via injec
 
 ---
 
+## Combined with database-operations-sentinel
+
+`integrations/database-operations-sentinel/` pairs SyncForge CRDT collections with [database-operations-sentinel](https://github.com/itsoumya-d/database-operations-sentinel) (`python3 -m sentinel.promise_preflight --manifest <file>`) so offline-queued database manifests are gated for EU/DE residency, RPO lag, HA fencing, and secret hygiene before peer convergence (`3` approved, `2` quarantined with findings, `peerBConverged: true`).
+
+Run: `node integrations/database-operations-sentinel/example.mjs --sentinel-dir ../database-operations-sentinel` (or offline suite `node --test tests/database-operations-sentinel-integration.test.mjs`; `7/7` tests passing).
+
+---
+
 ## 📄 License
 
 **Dual-licensed — choose either:**
