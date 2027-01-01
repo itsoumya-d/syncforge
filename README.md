@@ -285,7 +285,17 @@ Both implement a common `StorageAdapter` interface.
 
 ## Performance Benchmarks
 
-Measured on Node 24, Intel Xeon 2.90 GHz (2 cores), using `MemoryAdapter`:
+Reproducible benchmark suite: `npm run bench` (or `node bench/run.mjs --out results/2027-01-01.md`). Full output committed in [`results/2027-01-01.md`](results/2027-01-01.md) (Node `v22.23.1`, `darwin arm64` Apple M2, in-memory `MemoryAdapter`, snapshot size `27565 bytes` for 200 ops):
+
+| Workload | Ops | Total (ms) | Per op (ms) | Ops/sec |
+|---|---:|---:|---:|---:|
+| Distinct writes (`col.set`) | 1000 | 20.86 | 0.0209 | 47,946 |
+| Distinct reads (`col.get`) | 1000 | 0.77 | 0.0008 | 1,298,138 |
+| Single-doc writes (`col.set`) | 500 | 8.92 | 0.0178 | 56,083 |
+| Snapshot export + import | 200 | 4.27 | 0.0214 | 46,811 |
+| CRDT `LWWMap.set` merge | 500 | 0.21 | 0.0004 | 2,399,037 |
+
+Earlier baseline on Node 24, Intel Xeon 2.90 GHz (2 cores), using `MemoryAdapter`:
 
 | Operation | 1000 iterations | Per-op average |
 |---|---|---|
